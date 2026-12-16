@@ -9,16 +9,73 @@ import {
   buildAnnualReview,
   chineseCount,
   type AnnualReview,
+  type ReviewNamedCount,
   type ReviewLookups
 } from '../lib/annualReview'
 import { createReviewPosterBlob } from '../lib/reviewPoster'
 import { formatMoney, formatRatio } from '../lib/format'
 import { coverColors } from '../lib/posterCover'
+import { DOT_BASE_SIZE, DOT_TIERS, dotTierOf } from '../components/CityMap'
 import { ImagePreview } from '../components/ImagePreview'
 import { PosterThumb } from '../components/PosterThumb'
+import { MAP_DEFAULT_VIEW, cityMapPoint, matchMapCity } from '../lib/mapGeo'
+import { WORLD_LAND_PATH } from '../lib/worldMapPath'
 import type { Show } from '../types'
 
 const CATEGORY_COLORS = ['#d9a05b', '#d99a8f', '#7d9ab3', '#9a86b8', '#7ea896', '#c9a87c']
+const REVIEW_MAP_LEGEND_SIZES = [6, 8, 10, 13] as const
+
+/**
+ * 年度回顾城市屏里的静态东亚地图。
+ * 以 390px 手机的正文宽度（320px 地图内宽）为基准换算圆点半径，
+ * 与「我的演出 → 地图」在同一屏幕尺寸下的四档视觉大小保持一致。
+ */
+const REVIEW_MAP_DOT_BASE_RADIUS =
+  DOT_BASE_SIZE / 2 / (320 / MAP_DEFAULT_VIEW.w)
+
+interface ReviewMapPoint {
+  name: string
+  mapName: string
+  count: number
+  x: number
+  y: number
+  delay: number
+}
+
+function buildReviewMapPoints(cities: ReviewNamedCount[]): ReviewMapPoint[] {
+  const view = MAP_DEFAULT_VIEW
+  const points: Array<Omit<ReviewMapPoint, 'delay'>> = []
+
+  for (const entry of cities) {
+    const city = matchMapCity(entry.name)
+    if (!city) continue
+    const point = cityMapPoint(city)
+    if (
+      point.x < view.x ||
+      point.x > view.x + view.w ||
+      point.y < view.y ||
+      point.y > view.y + view.h
+    ) {
+      continue
+    }
+    points.push({
+      name: entry.name,
+      mapName: city.name,
+      count: entry.count,
+      x: point.x,
+      y: point.y
+    })
+  }
+
+  // 场次少的先亮；同场次按经度从西到东，让最高场次的城市最后落下。
+  points.sort((a, b) => a.count - b.count || a.x - b.x)
+  const stagger =
+    points.length <= 9 ? 0.18 : 1.35 / Math.max(1, points.length - 1)
+  return points.map((point, index) => ({
+    ...point,
+    delay: 0.45 + index * stagger
+  }))
+}
 
 interface SlideDef {
   id: string
@@ -266,10 +323,7 @@ export default function AnnualReviewPage() {
             <br />
             拉开了 <span className="num">{review.total}</span> 次。
           </h2>
-          <p className="review-subcopy">
-            {compare}
-            {review.cityCount} 座城市、{review.venueCount} 个场馆。
-          </p>
+          <p className="review-subcopy">{compare}</p>
           <div
             className="review-curtain-grid"
             style={{ gridTemplateColumns: `repeat(${curtainCols}, 1fr)` }}
@@ -299,10 +353,11 @@ export default function AnnualReviewPage() {
       )
     })
 
-    // 列出本年度全部城市（不截断）；整屏垂直居中，城市多时改两列
+    // 列出本年度全部城市（不截断）；地图在上、全量清单以两列排在下方，整屏垂直居中
     const allCities = review.cities
     const cityMax = allCities[0]?.count ?? 1
     const newCityNames = review.newCities.slice(0, 3)
+    const mapPoints = buildReviewMapPoints(allCities)
     slides.push({
       id: 'cities',
       tone: 'rose',
@@ -315,7 +370,69 @@ export default function AnnualReviewPage() {
             <br />
             落在 <span className="num">{review.cityCount}</span> 座城市。
           </h2>
-          <div className={`review-city-list${allCities.length > 12 ? ' two-col' : ''}`}>
+          <div
+            className="review-city-map"
+            role="img"
+            aria-label={`${review.year} 年东亚城市地图，点亮 ${mapPoints.length} 座城市`}
+          >
+            <svg
+              viewBox={`${MAP_DEFAULT_VIEW.x} ${MAP_DEFAULT_VIEW.y} ${MAP_DEFAULT_VIEW.w} ${MAP_DEFAULT_VIEW.h}`}
+              preserveAspectRatio="xMidYMid meet"
+              aria-hidden="true"
+            >
+              <path className="review-city-map-land" d={WORLD_LAND_PATH} />
+              {mapPoints.map((point) => {
+                const tier = dotTierOf(point.count)
+                const radius = REVIEW_MAP_DOT_BASE_RADIUS * tier.scale
+                return (
+                  <g
+                    key={`${point.name}-${point.mapName}`}
+                    className="review-city-map-mark"
+                    data-city={point.name}
+                    style={{ '--d': `${point.delay}s` } as CSSProperties}
+                  >
+                    {tier.glow && (
+                      <circle
+                        className="review-city-map-glow"
+                        cx={point.x}
+                        cy={point.y}
+                        r={radius * 1.9}
+                      />
+                    )}
+                    {tier.glow && (
+                      <circle
+                        className="review-city-map-ring"
+                        cx={point.x}
+                        cy={point.y}
+                        r={radius * 1.22}
+                      />
+                    )}
+                    <circle
+                      className="review-city-map-dot"
+                      cx={point.x}
+                      cy={point.y}
+                      r={radius}
+                      opacity={tier.opacity}
+                    />
+                  </g>
+                )
+              })}
+            </svg>
+          </div>
+          <div className="review-city-map-legend" aria-label="圆点场次图例">
+            {DOT_TIERS.map((tier, i) => (
+              <span key={tier.label}>
+                <i
+                  style={{
+                    width: `${REVIEW_MAP_LEGEND_SIZES[i]}px`,
+                    height: `${REVIEW_MAP_LEGEND_SIZES[i]}px`
+                  }}
+                />
+                {tier.label}
+              </span>
+            ))}
+          </div>
+          <div className="review-city-list two-col">
             {allCities.map((c, i) => (
               <div
                 className="review-city-row"
@@ -690,7 +807,9 @@ export default function AnnualReviewPage() {
                   key={l.name}
                   style={{ '--i': i } as CSSProperties}
                 >
-                  <span>{l.name}</span>
+                  <span className="name" title={l.name}>
+                    {l.name}
+                  </span>
                   <span className="bar">
                     <i style={{ width: `${l.pct}%` }} />
                   </span>
