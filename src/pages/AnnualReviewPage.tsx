@@ -907,7 +907,7 @@ export default function AnnualReviewPage() {
               <br />
               你舍不得让它
               <br />
-              只<span className="hl">留在记忆里</span>。
+              只留在记忆里。
             </h2>
             <div className="review-trio">
               {trio.map((item, i) => (
@@ -917,12 +917,10 @@ export default function AnnualReviewPage() {
                 </div>
               ))}
             </div>
-            {(k.photos.length > 0 || k.tickets.length > 0) && (
-              <p className="review-mosaic-label">现场照 · 票根</p>
-            )}
-            {k.photos.length > 0 && (
+            {k.images.length > 0 && <p className="review-mosaic-label">影像记录</p>}
+            {k.images.length > 0 && (
               <div className="review-mosaic">
-                {k.photos.map((p, i) => (
+                {k.images.map((p, i) => (
                   <span
                     className="review-mosaic-item"
                     key={p.key}
@@ -933,20 +931,6 @@ export default function AnnualReviewPage() {
                 ))}
               </div>
             )}
-            {k.tickets.length > 0 && (
-              <div className="review-tickets">
-                {k.tickets.map((t, i) => (
-                  <span
-                    className="review-ticket"
-                    key={t.key}
-                    style={{ '--i': i } as CSSProperties}
-                  >
-                    <ImagePreview asset={t.asset} className="review-ticket-img" preferThumb />
-                  </span>
-                ))}
-              </div>
-            )}
-            <p className="review-subcopy gap-top">你认真记下了这些时刻。</p>
           </>
         )
       })
