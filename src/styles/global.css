@@ -5864,32 +5864,176 @@ td.pivot-lv {
   color: rgba(236, 230, 220, 0.5);
 }
 
-.review-mosaic-label {
+.review-film-label {
   margin: 4px 0 8px;
   font-size: 11px;
   letter-spacing: 0.08em;
   color: rgba(236, 230, 220, 0.42);
 }
 
-.review-mosaic {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+.review-film-stack {
+  width: calc(100% + 52px);
+  margin-left: -26px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.review-mosaic-item {
-  display: block;
-  aspect-ratio: 4 / 3;
-  border-radius: 6px;
+.review-film-row {
+  position: relative;
+  height: 106px;
   overflow: hidden;
-  border: 1px solid rgba(236, 230, 220, 0.06);
+  background: #0d0e17;
+}
+
+.review-film-window {
+  width: 100%;
+  height: 106px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+}
+
+.review-film-track {
+  display: flex;
+  width: max-content;
+  height: 106px;
+  will-change: transform;
+}
+
+.review-film-track.is-animating {
+  animation-duration: var(--film-duration, 38s);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+
+.review-film-track.is-animating:not(.reverse) {
+  animation-name: review-film-left;
+}
+
+.review-film-track.is-animating.reverse {
+  animation-name: review-film-right;
+}
+
+.review-slide.is-active .review-film-track.is-animating {
+  animation-play-state: running;
+}
+
+.review-film-track.is-static {
+  width: 100%;
+  justify-content: center;
+}
+
+.review-film-track.is-static .review-film-sequence {
+  padding-right: 0;
+}
+
+.review-film-sequence {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  height: 106px;
+  padding: 14px 8px 14px 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 248, 236, 0.035),
+      transparent 16%,
+      transparent 84%,
+      rgba(255, 248, 236, 0.035)
+    ),
+    linear-gradient(180deg, #161724 0%, #0d0e17 50%, #161724 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(236, 230, 220, 0.05),
+    inset 0 -1px 0 rgba(236, 230, 220, 0.05);
+}
+
+.review-film-sequence::before,
+.review-film-sequence::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 3.1px,
+    rgba(236, 230, 220, 0.46) 3.1px 8.1px,
+    transparent 8.1px 11.2px
+  );
+  opacity: 0.56;
+  pointer-events: none;
+}
+
+.review-film-sequence::before {
+  top: 3px;
+}
+
+.review-film-sequence::after {
+  bottom: 3px;
+}
+
+.review-film-frame {
+  position: relative;
+  flex: 0 0 104px;
+  width: 104px;
+  height: 78px;
+  overflow: hidden;
+  border-radius: 0;
   background: #232338;
 }
 
-.review-mosaic-img {
+.review-film-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), transparent 34%, rgba(0, 0, 0, 0.2));
+  pointer-events: none;
+}
+
+.review-film-img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+@keyframes review-film-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--film-end, -896px));
+  }
+}
+
+@keyframes review-film-right {
+  from {
+    transform: translateX(var(--film-end, -896px));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-film-track.is-animating {
+    width: 100%;
+    justify-content: center;
+    animation: none;
+  }
+
+  .review-film-track.is-animating .review-film-sequence:not(:first-child) {
+    display: none;
+  }
+
+  .review-film-track.is-animating .review-film-sequence {
+    padding-right: 0;
+  }
 }
 
 /* ---------- 收尾 ---------- */
@@ -6287,13 +6431,12 @@ td.pivot-lv {
     animation-delay: calc(var(--i, 0) * 70ms + 200ms);
   }
 
-  .review-slide.is-active .review-mosaic-item {
-    animation: review-scale-in 0.5s var(--review-ease) both;
-    animation-delay: calc(var(--i, 0) * 40ms + 300ms);
+  .review-slide.is-active .review-film-stack {
+    animation: review-fade 0.6s ease 0.35s both;
   }
 
   .review-slide.is-active .review-trio,
-  .review-slide.is-active .review-mosaic-label {
+  .review-slide.is-active .review-film-label {
     animation: review-fade 0.4s ease 0.2s both;
   }
 
@@ -6451,13 +6594,12 @@ td.pivot-lv {
     animation-delay: calc(var(--i, 0) * 100ms + 300ms);
   }
 
-  .review-slide.is-active .review-mosaic-item {
-    animation: review-scale-in 0.75s var(--review-ease) both;
-    animation-delay: calc(var(--i, 0) * 60ms + 450ms);
+  .review-slide.is-active .review-film-stack {
+    animation: review-fade 0.9s ease 0.5s both;
   }
 
   .review-slide.is-active .review-trio,
-  .review-slide.is-active .review-mosaic-label {
+  .review-slide.is-active .review-film-label {
     animation: review-fade 0.6s ease 0.3s both;
   }
 
