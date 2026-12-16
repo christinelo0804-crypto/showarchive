@@ -38,6 +38,7 @@ try {
   eq('封面海报等距：10 部', pickEvenlySpacedIndices(10), [0, 2, 4, 5, 7, 9])
   eq('封面海报等距：26 部', pickEvenlySpacedIndices(26), [0, 5, 10, 15, 20, 25])
   eq('封面海报不足 6 部全部展示', pickEvenlySpacedIndices(4), [0, 1, 2, 3])
+  eq('影像等距：12 场取 9 张', pickEvenlySpacedIndices(12, 9), [0, 1, 3, 4, 6, 7, 8, 10, 11])
 
   // ---------- 示例数据 ----------
   let seq = 0
@@ -172,6 +173,12 @@ try {
     eq('语言分布', r.languages && r.languages.map((l) => [l.name, l.count]), [['中文', 4], ['英语', 1]])
     eq('观演记录=该年演出记录数', r.keepsakes && r.keepsakes.recordCount, 5)
     eq('票根/现场照', r.keepsakes && [r.keepsakes.ticketCount, r.keepsakes.photoCount], [1, 1])
+    eq('影像数量', r.keepsakes && r.keepsakes.images.length, 2)
+    eq(
+      '影像一场只取一张',
+      r.keepsakes && new Set(r.keepsakes.images.map((image) => image.showId)).size,
+      r.keepsakes?.images.length
+    )
     eq('第一场', r.firstShow.title, '罗密欧与朱丽叶')
     eq('最后一场', r.lastShow && r.lastShow.title, '剧院魅影')
     eq('海报墙（按剧名去重）', r.posterWall.map((p) => p.title).sort(), ['大狀王', '剧院魅影', '罗密欧与朱丽叶', '茶馆'].sort())
