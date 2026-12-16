@@ -1,7 +1,9 @@
 import type { AnnualReview, ReviewPosterItem } from './annualReview'
 import { coverColors, coverSize } from './posterCover'
+import { formatMoney } from './format'
 
 const W = 1080
+const H = 1920
 const PAD = 72
 const CONTENT_W = W - PAD * 2
 
@@ -17,6 +19,25 @@ interface PosterCell {
   w: number
   h: number
   bitmap: ImageBitmap | null
+}
+
+interface PosterFont {
+  weight: number
+  size: number
+  family: string
+}
+
+interface PosterTextPart {
+  text: string
+  font: PosterFont
+  color: string
+  marginLeft?: number
+}
+
+interface PosterFact {
+  label: string
+  parts?: PosterTextPart[]
+  lines?: PosterTextPart[][]
 }
 
 /** 海报原始比例（夹在 0.55–1.85，避免极端长图把一列撑爆） */
@@ -51,6 +72,99 @@ function roundedRect(
 
 function setFont(ctx: CanvasRenderingContext2D, weight: number, size: number, family: string) {
   ctx.font = `${weight} ${size}px ${family}`
+}
+
+function measureTextPart(ctx: CanvasRenderingContext2D, text: string, font: PosterFont): number {
+  setFont(ctx, font.weight, font.size, font.family)
+  return ctx.measureText(text).width
+}
+
+function measureParts(ctx: CanvasRenderingContext2D, parts: PosterTextPart[]): number {
+  return parts.reduce(
+    (sum, part) => sum + (part.marginLeft ?? 0) + measureTextPart(ctx, part.text, part.font),
+    0
+  )
+}
+
+function drawPartsRight(
+  ctx: CanvasRenderingContext2D,
+  parts: PosterTextPart[],
+  rightX: number,
+  baselineY: number
+) {
+  const widths = parts.map(
+    (part) => (part.marginLeft ?? 0) + measureTextPart(ctx, part.text, part.font)
+  )
+  let x = rightX - widths.reduce((sum, width) => sum + width, 0)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  parts.forEach((part, i) => {
+    x += part.marginLeft ?? 0
+    setFont(ctx, part.font.weight, part.font.size, part.font.family)
+    ctx.fillStyle = part.color
+    ctx.fillText(part.text, x, baselineY)
+    x += widths[i] - (part.marginLeft ?? 0)
+  })
+}
+
+/** 将混排文字按宽度折行，必要时逐字断开；用于超长剧名或场馆名兜底。 */
+function wrapParts(
+  ctx: CanvasRenderingContext2D,
+  parts: PosterTextPart[],
+  maxWidth: number
+): PosterTextPart[][] {
+  const lines: PosterTextPart[][] = [[]]
+  let lineWidth = 0
+
+  for (const part of parts) {
+    const margin = part.marginLeft ?? 0
+    const width = measureTextPart(ctx, part.text, part.font)
+    if (lineWidth + margin + width <= maxWidth) {
+      lines[lines.length - 1].push(part)
+      lineWidth += margin + width
+      continue
+    }
+
+    let chars = [...part.text]
+    let firstChunk = true
+    while (chars.length > 0) {
+      const chunkMargin = lineWidth === 0 && firstChunk ? margin : 0
+      const available = maxWidth - lineWidth - chunkMargin
+      let take = 0
+      let candidate = ''
+      for (const ch of chars) {
+        const next = candidate + ch
+        if (candidate && measureTextPart(ctx, next, part.font) > available) break
+        candidate = next
+        take += 1
+      }
+      if (take === 0) {
+        if (lineWidth > 0) {
+          lines.push([])
+          lineWidth = 0
+          firstChunk = false
+          continue
+        }
+        candidate = chars[0]
+        take = 1
+      }
+      const chunk: PosterTextPart = {
+        ...part,
+        text: candidate,
+        marginLeft: chunkMargin > 0 ? chunkMargin : undefined
+      }
+      lines[lines.length - 1].push(chunk)
+      lineWidth += chunkMargin + measureTextPart(ctx, candidate, part.font)
+      chars = chars.slice(take)
+      firstChunk = false
+      if (chars.length > 0) {
+        lines.push([])
+        lineWidth = 0
+      }
+    }
+  }
+
+  return lines.filter((line) => line.length > 0)
 }
 
 function drawText(
@@ -135,9 +249,9 @@ function drawPosterBitmap(
 }
 
 /**
- * 生成年度回顾分享长图（1080 宽 PNG）。
+ * 生成年度回顾全屏分享图片（1080 × 1920 PNG）。
  * - 海报按剧名去重，保持原始比例，瀑布流排布（列内固定间距、列顶错开）
- * - ≤15 张用 5 列；>15 张改 6 列；行数更多时高度向下延长（基础 1920）
+ * - 不足 15 张用 5 列；15 张及以上改 7 列；仍超出可用高度时整体缩小并水平居中
  */
 export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob> {
   if (typeof document === 'undefined') throw new Error('当前环境不支持导出')
@@ -147,13 +261,6 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   } catch {
     // 忽略字体等待失败
   }
-
-  const count = review.posterWall.length
-  const cols = count <= 15 ? 5 : 6
-  const gap = 12
-  const colW = (CONTENT_W - gap * (cols - 1)) / cols
-  // 各列起点故意错开得更大（1080 宽画布上的 px）：顶部、底部都形成明显的高低错落
-  const offsets = cols === 5 ? [96, 0, 168, 48, 132] : [84, 156, 0, 120, 180, 36]
 
   const bitmaps = await Promise.all(
     review.posterWall.map(async (item) => {
@@ -167,34 +274,170 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     })
   )
 
-  // 5 条亮点（缺失的自动省略）
-  const facts: Array<[string, string]> = []
-  if (review.topVenue) facts.push(['最常去的场馆', `${review.topVenue.name} · ${review.topVenue.count} 场`])
-  if (review.topCategory)
-    facts.push(['看得最多', `${review.topCategory.name} · ${review.topCategory.count} 场`])
-  if (review.rating && review.rating.top[0]) {
-    facts.push([
-      '最高评分',
-      `《${review.rating.top[0].show.title}》 · ${review.rating.top[0].score.toFixed(1)} 分`
-    ])
-    facts.push(['平均评分', `${review.rating.avg.toFixed(1)} 分`])
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('无法创建画布')
+
+  const VALUE_FONT: PosterFont = { weight: 700, size: 32, family: SERIF }
+  const SMALL_VALUE_FONT: PosterFont = { weight: 400, size: 26, family: BODY }
+  const LABEL_FONT: PosterFont = { weight: 400, size: 28, family: BODY }
+  const VALUE_COLOR = 'rgba(236, 230, 220, 0.9)'
+  const MUTED_COLOR = 'rgba(236, 230, 220, 0.46)'
+  const ACCENT_COLOR = '#e2b071'
+
+  function maxValueWidth(label: string): number {
+    return Math.max(280, CONTENT_W - measureTextPart(ctx!, label, LABEL_FONT) - 48)
   }
 
-  // 先算纵向位置（海报区高度依赖列内堆叠）
-  let y = 74
-  const labelY = y
-  y += 44
-  const yearY = y
-  y += 156
-  const copyY = y
-  y += 80
-  const lineY = y
-  y += 46
-  const dividerY = y
-  y += 30
-  const factsTop = y
-  y += facts.length * 54 + 26
-  const wallTop = y
+  // 分割线下的亮点（缺失的自动省略）；数量 / 评分 / 金额用强调色
+  const facts: PosterFact[] = []
+  if (review.topVenue) {
+    facts.push({
+      label: '最常去的场馆',
+      parts: [
+        { text: `${review.topVenue.name} · `, font: VALUE_FONT, color: VALUE_COLOR },
+        { text: `${review.topVenue.count} 场`, font: VALUE_FONT, color: ACCENT_COLOR }
+      ]
+    })
+  }
+  if (review.topCategory) {
+    facts.push({
+      label: '看得最多',
+      parts: [
+        { text: `${review.topCategory.name} · `, font: VALUE_FONT, color: VALUE_COLOR },
+        { text: `${review.topCategory.count} 场`, font: VALUE_FONT, color: ACCENT_COLOR }
+      ]
+    })
+  }
+  if (review.rating && review.rating.top[0]) {
+    const rating = review.rating
+    const top = rating.top[0]
+    const uniqueTitles: string[] = []
+    const seenTitles = new Set<string>()
+    for (const item of rating.topScoreShows) {
+      const title = item.show.title.trim() || '未命名'
+      if (seenTitles.has(title)) continue
+      seenTitles.add(title)
+      uniqueTitles.push(`《${title}》`)
+    }
+
+    const ratingMaxWidth = maxValueWidth('最高评分')
+    const scorePart: PosterTextPart = {
+      text: `· ${top.score.toFixed(1)} 分`,
+      font: VALUE_FONT,
+      color: ACCENT_COLOR,
+      marginLeft: 6
+    }
+    const candidate = (count: number): PosterTextPart[] => {
+      const parts: PosterTextPart[] = uniqueTitles.slice(0, count).map((title) => ({
+        text: title,
+        font: VALUE_FONT,
+        color: VALUE_COLOR
+      }))
+      if (rating.topScoreCount > count) {
+        parts.push({
+          text: `等 ${rating.topScoreCount} 场`,
+          font: SMALL_VALUE_FONT,
+          color: MUTED_COLOR,
+          marginLeft: 8
+        })
+      }
+      parts.push(scorePart)
+      return parts
+    }
+
+    let bestCount = 0
+    for (let count = 1; count <= uniqueTitles.length; count++) {
+      if (measureParts(ctx, candidate(count)) <= ratingMaxWidth) bestCount = count
+    }
+    const ratingLines =
+      bestCount > 0
+        ? [candidate(bestCount)]
+        : wrapParts(ctx, candidate(1), ratingMaxWidth)
+    facts.push({ label: '最高评分', lines: ratingLines })
+    facts.push({
+      label: '平均评分',
+      parts: [{ text: `${rating.avg.toFixed(1)} 分`, font: VALUE_FONT, color: ACCENT_COLOR }]
+    })
+  }
+  if (review.spend) {
+    facts.push({
+      label: '年度花费',
+      parts: [
+        {
+          text: formatMoney(review.spend.totalPaid),
+          font: VALUE_FONT,
+          color: ACCENT_COLOR
+        }
+      ]
+    })
+    facts.push({
+      label: '场均花费',
+      parts: [
+        {
+          text: formatMoney(Number(review.spend.avgPaid.toFixed(2))),
+          font: VALUE_FONT,
+          color: ACCENT_COLOR
+        }
+      ]
+    })
+  }
+
+  // 固定 9:16 全屏画布：标题区保留舒展但略收紧的垂直间距，收尾句与署名固定在底部
+  const labelY = 52
+  const yearY = 101
+  const copyY = 286
+  const lineY = 374
+  const dividerY = 442
+  const factsTop = 476
+  const factLineStep = 36
+  const factLayouts = facts.map((fact) => {
+    const lines =
+      fact.lines ?? wrapParts(ctx, fact.parts ?? [], maxValueWidth(fact.label))
+    return {
+      ...fact,
+      lines,
+      height: 52 + Math.max(0, lines.length - 1) * factLineStep
+    }
+  })
+  const factsHeight = factLayouts.reduce((sum, fact) => sum + fact.height, 0)
+  const wallTop = factsTop + factsHeight + 24
+
+  const quoteLine = 58
+  const footTop = H - 68
+  const footerLineY = footTop - 18
+  const quoteTop = footerLineY - 30 - quoteLine * 2
+  const maxWallHeight = Math.max(160, quoteTop - 40 - wallTop)
+
+  const count = review.posterWall.length
+  const cols = count >= 15 ? 7 : 5
+  const gap = 10
+  const naturalColW = (CONTENT_W - gap * (cols - 1)) / cols
+  // 各列顶部错开，让海报墙保持错落感；超过 15 张时减小错开幅度以节省高度
+  const baseOffsets = cols === 5 ? [24, 0, 48, 16, 36] : [24, 56, 0, 40, 72, 16, 48]
+
+  function wallHeightAt(colWidth: number): number {
+    const factor = colWidth / naturalColW
+    const columnYs = baseOffsets.map((top) => top * factor)
+    for (const item of review.posterWall) {
+      const h = colWidth / posterAspect(item)
+      let target = 0
+      for (let c = 1; c < columnYs.length; c++) {
+        if (columnYs[c] < columnYs[target]) target = c
+      }
+      columnYs[target] += h + gap
+    }
+    return Math.max(0, ...columnYs.map((columnBottom) => columnBottom - gap))
+  }
+
+  let colW = naturalColW
+  while (colW > 32 && wallHeightAt(colW) > maxWallHeight) colW *= 0.96
+  const offsetScale = colW / naturalColW
+  const offsets = baseOffsets.map((top) => top * offsetScale)
+  const wallWidth = colW * cols + gap * (cols - 1)
+  const wallLeft = (W - wallWidth) / 2
 
   // 瀑布流：按最短列依次放入
   const colState = offsets.map((top) => ({ y: top, cells: [] as PosterCell[] }))
@@ -204,7 +447,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     for (let c = 1; c < colState.length; c++) if (colState[c].y < colState[target].y) target = c
     const cell: PosterCell = {
       item,
-      x: PAD + target * (colW + gap),
+      x: wallLeft + target * (colW + gap),
       y: wallTop + colState[target].y,
       w: colW,
       h,
@@ -213,22 +456,6 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     colState[target].cells.push(cell)
     colState[target].y += h + gap
   })
-  const wallBottom =
-    wallTop + Math.max(0, ...colState.map((c) => c.y - gap))
-
-  const quoteLine = 66
-  // 海报少时仍保持 1920 基础高度，把收尾句与署名贴到底部；海报多时向下延长
-  const quoteTopNeeded = wallBottom + 56
-  const footTopNeeded = quoteTopNeeded + quoteLine * 2 + 30
-  const H = Math.max(1920, Math.ceil(footTopNeeded + 124))
-  const quoteTop = H - 286
-  const footTop = quoteTop + quoteLine * 2 + 30
-
-  const canvas = document.createElement('canvas')
-  canvas.width = W
-  canvas.height = H
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('无法创建画布')
 
   // 背景
   const bg = ctx.createLinearGradient(0, 0, W * 0.6, H)
@@ -283,7 +510,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   )
   drawText(
     ctx,
-    `${review.cityCount} 座城市 · ${review.venueCount} 个场馆 · 年度观演档案`,
+    `${review.cityCount} 座城市 · ${review.venueCount} 个场馆`,
     PAD,
     lineY,
     { weight: 400, size: 28, family: BODY },
@@ -299,28 +526,15 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   ctx.lineTo(W - PAD, dividerY + 0.5)
   ctx.stroke()
 
-  // 4 条亮点
-  facts.forEach(([label, value], i) => {
-    const rowY = factsTop + i * 54
-    drawText(
-      ctx,
-      label,
-      PAD,
-      rowY + 4,
-      { weight: 400, size: 26, family: BODY },
-      'rgba(236, 230, 220, 0.5)'
-    )
-    drawText(
-      ctx,
-      value,
-      W - PAD,
-      rowY,
-      { weight: 700, size: 30, family: SERIF },
-      'rgba(236, 230, 220, 0.88)',
-      'right',
-      620
-    )
-  })
+  // 分割线下的亮点
+  let rowY = factsTop
+  for (const fact of factLayouts) {
+    drawText(ctx, fact.label, PAD, rowY + 3, LABEL_FONT, 'rgba(236, 230, 220, 0.5)')
+    fact.lines.forEach((line, lineIndex) => {
+      drawPartsRight(ctx, line, W - PAD, rowY + 29 + lineIndex * factLineStep)
+    })
+    rowY += fact.height
+  }
 
   // 海报墙
   for (const col of colState) {
@@ -365,14 +579,14 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   // 页脚
   ctx.strokeStyle = 'rgba(236, 230, 220, 0.08)'
   ctx.beginPath()
-  ctx.moveTo(PAD, footTop - 14 + 0.5)
-  ctx.lineTo(W - PAD, footTop - 14 + 0.5)
+  ctx.moveTo(PAD, footerLineY + 0.5)
+  ctx.lineTo(W - PAD, footerLineY + 0.5)
   ctx.stroke()
   drawText(
     ctx,
     'ShowArchive',
     PAD,
-    footTop + 8,
+    footTop,
     { weight: 500, size: 20, family: BODY },
     'rgba(236, 230, 220, 0.38)'
   )

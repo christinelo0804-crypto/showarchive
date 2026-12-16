@@ -31,6 +31,10 @@ export interface ReviewRating {
   count: number
   avg: number
   fullCount: number
+  /** 与最高分并列的演出场次数（用于分享图，不把最高分错误归到某一场） */
+  topScoreCount: number
+  /** 并列最高分的全部演出，按演出时间从早到晚排列 */
+  topScoreShows: Array<{ show: Show; score: number }>
   top: Array<{ show: Show; score: number }>
 }
 
@@ -121,6 +125,16 @@ export function isReviewWindowOpen(year: number, now: Date = new Date()): boolea
 export function chineseCount(n: number): string {
   if (n >= 1 && n <= 10) return ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][n]
   return String(n)
+}
+
+/** 从按时间轴排序的 N 个项目中等距取出最多 max 个位置，首尾必定选中 */
+export function pickEvenlySpacedIndices(total: number, max = 6): number[] {
+  if (total <= 0 || max <= 0) return []
+  if (max === 1) return [0]
+  if (total <= max) return Array.from({ length: total }, (_, i) => i)
+  return Array.from({ length: max }, (_, i) =>
+    Math.round((i * (total - 1)) / (max - 1))
+  )
 }
 
 function showTimeKey(s: Show): string {
@@ -283,10 +297,16 @@ export function buildAnnualReview(
   const rated = yearShows.filter((s) => typeof s.rating === 'number' && !Number.isNaN(s.rating))
   if (rated.length > 0) {
     const sum = rated.reduce((acc, s) => acc + (s.rating as number), 0)
+    const topScore = Math.max(...rated.map((s) => s.rating as number))
+    const topScoreShows = rated
+      .filter((s) => (s.rating as number) === topScore)
+      .sort((a, b) => byShowTimeDesc(b, a))
     rating = {
       count: rated.length,
       avg: sum / rated.length,
       fullCount: rated.filter((s) => (s.rating as number) >= 5).length,
+      topScoreCount: topScoreShows.length,
+      topScoreShows: topScoreShows.map((s) => ({ show: s, score: s.rating as number })),
       top: [...rated]
         .sort((a, b) => (b.rating as number) - (a.rating as number) || byShowTimeDesc(a, b))
         .slice(0, 5)
