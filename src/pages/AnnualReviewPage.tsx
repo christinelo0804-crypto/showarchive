@@ -1017,6 +1017,11 @@ export default function AnnualReviewPage() {
     })
   }
 
+  // 除封面外，所有回顾屏整体垂直居中；封面保留顶部标题与底部上滑引导
+  for (const slide of slides) {
+    slide.center = slide.id !== 'cover'
+  }
+
   const slideCount = slides.length
 
   function goTo(index: number) {
