@@ -10,7 +10,13 @@ const server = await createServer({
 
 try {
   const mod = await server.ssrLoadModule('/src/lib/annualReview.ts')
-  const { buildAnnualReview, reviewWindowYear, isReviewWindowOpen, chineseCount } = mod
+  const {
+    buildAnnualReview,
+    reviewWindowYear,
+    isReviewWindowOpen,
+    chineseCount,
+    pickEvenlySpacedIndices
+  } = mod
 
   const fail = []
   const eq = (label, got, expected) => {
@@ -26,6 +32,12 @@ try {
   eq('2026-12-01 在窗口内', isReviewWindowOpen(2026, new Date(2026, 11, 1)), true)
   eq('2027-02-01 不在窗口内', isReviewWindowOpen(2026, new Date(2027, 1, 1)), false)
   eq('中文数字 4', chineseCount(4), '四')
+  eq('封面海报等距：6 部全取', pickEvenlySpacedIndices(6), [0, 1, 2, 3, 4, 5])
+  eq('封面海报等距：7 部', pickEvenlySpacedIndices(7), [0, 1, 2, 4, 5, 6])
+  eq('封面海报等距：8 部', pickEvenlySpacedIndices(8), [0, 1, 3, 4, 6, 7])
+  eq('封面海报等距：10 部', pickEvenlySpacedIndices(10), [0, 2, 4, 5, 7, 9])
+  eq('封面海报等距：26 部', pickEvenlySpacedIndices(26), [0, 5, 10, 15, 20, 25])
+  eq('封面海报不足 6 部全部展示', pickEvenlySpacedIndices(4), [0, 1, 2, 3])
 
   // ---------- 示例数据 ----------
   let seq = 0
@@ -148,6 +160,8 @@ try {
     eq('重刷剧目', r.rewatchTitles.map((x) => [x.title, x.count]), [['茶馆', 2]])
     eq('重刷多看场次', r.rewatchExtraCount, 1)
     eq('评分', r.rating && [r.rating.count, r.rating.fullCount], [3, 2])
+    eq('最高分并列场次数', r.rating && r.rating.topScoreCount, 2)
+    eq('并列最高分按演出时间从早到晚', r.rating && r.rating.topScoreShows.map((x) => x.show.time), ['14:00', '19:30'])
     eq('评分均值', r.rating && Number(r.rating.avg.toFixed(2)), 4.83)
     eq('评分 Top1', r.rating && r.rating.top[0].score, 5)
     eq('花费场次', r.spend && r.spend.count, 4)
