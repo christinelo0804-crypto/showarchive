@@ -6,6 +6,7 @@ import { ToastProvider } from './components/Toast'
 import DefaultCategoryMigrationGate from './components/DefaultCategoryMigrationGate'
 import { Splash } from './components/Splash'
 import ReminderGate from './components/ReminderGate'
+import AnnualReviewReminder from './components/AnnualReviewReminder'
 import { seedIfEmpty } from './db/seed'
 import { applyTheme } from './lib/theme'
 import { recordPathname } from './lib/scrollRestore'
@@ -28,6 +29,7 @@ const CityVenueManagePage = lazy(() => import('./pages/CityVenueManagePage'))
 const LanguageManagePage = lazy(() => import('./pages/LanguageManagePage'))
 const TicketChannelManagePage = lazy(() => import('./pages/TicketChannelManagePage'))
 const RecycleBinPage = lazy(() => import('./pages/RecycleBinPage'))
+const AnnualReviewPage = lazy(() => import('./pages/AnnualReviewPage'))
 
 function Loading() {
   return (
@@ -130,6 +132,7 @@ export default function App() {
       <ScrollToTop />
         {/* 启动页结束后检查是否有需要提醒的演出（每天首次冷启动弹一次） */}
         {splashDone && <ReminderGate />}
+        {splashDone && <AnnualReviewReminder />}
         <ToastProvider>
           <DefaultCategoryMigrationGate />
           <Suspense fallback={<Loading />}>
@@ -149,6 +152,7 @@ export default function App() {
                 <Route path="settings/languages" element={<LanguageManagePage />} />
                 <Route path="settings/channels" element={<TicketChannelManagePage />} />
                 <Route path="settings/recycle-bin" element={<RecycleBinPage />} />
+                <Route path="review/:year" element={<AnnualReviewPage />} />
               </Route>
             </Routes>
           </Suspense>
