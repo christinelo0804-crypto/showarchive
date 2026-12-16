@@ -49,6 +49,7 @@ export interface ReviewSpend {
 
 export interface ReviewKeepsake {
   key: string
+  showId: string
   asset: ImageAsset
 }
 
@@ -56,8 +57,7 @@ export interface ReviewKeepsakes {
   recordCount: number
   ticketCount: number
   photoCount: number
-  photos: ReviewKeepsake[]
-  tickets: ReviewKeepsake[]
+  images: ReviewKeepsake[]
 }
 
 export interface ReviewPosterItem {
@@ -352,32 +352,37 @@ export function buildAnnualReview(
     }))
   }
 
-  // 记录与影像：观演记录 = 该年的演出记录条数；影像只统计票根与现场照（不展示海报）
+  // 记录与影像：观演记录 = 该年的演出记录条数；影像不含海报，一场演出最多选一张
   let ticketCount = 0
   let photoCount = 0
-  const photos: ReviewKeepsake[] = []
-  const tickets: ReviewKeepsake[] = []
   for (const s of yearShows) {
-    if (s.ticketImage) {
-      ticketCount += 1
-      if (tickets.length < 2) tickets.push({ key: `${s.id}-ticket`, asset: s.ticketImage })
-    }
-    if (s.seatViewImage) {
-      photoCount += 1
-      if (photos.length < 6) photos.push({ key: `${s.id}-seat`, asset: s.seatViewImage })
-    }
-    for (let i = 0; i < (s.noteImages ?? []).length; i++) {
-      const asset = s.noteImages![i]
-      photoCount += 1
-      if (photos.length < 6) photos.push({ key: `${s.id}-note-${i}`, asset })
-    }
+    if (s.ticketImage) ticketCount += 1
+    if (s.seatViewImage) photoCount += 1
+    photoCount += s.noteImages?.length ?? 0
   }
+
+  const imageCandidates = yearShows
+    .filter((s) => s.seatViewImage || (s.noteImages?.length ?? 0) > 0 || s.ticketImage)
+    .sort((a, b) => byShowTimeDesc(b, a))
+  const images = pickEvenlySpacedIndices(imageCandidates.length, 9).flatMap((index) => {
+    const show = imageCandidates[index]
+    if (show.seatViewImage) {
+      return [{ key: `${show.id}-seat`, showId: show.id, asset: show.seatViewImage }]
+    }
+    const note = show.noteImages?.[0]
+    if (note) {
+      return [{ key: `${show.id}-note-0`, showId: show.id, asset: note }]
+    }
+    if (show.ticketImage) {
+      return [{ key: `${show.id}-ticket`, showId: show.id, asset: show.ticketImage }]
+    }
+    return []
+  })
   const keepsakes: ReviewKeepsakes = {
     recordCount: total,
     ticketCount,
     photoCount,
-    photos,
-    tickets
+    images
   }
 
   // 海报墙：按剧名去重（同剧多场只放一张，优先用带海报的那场）

@@ -3,7 +3,8 @@ import { coverColors, coverSize } from './posterCover'
 import { formatMoney } from './format'
 
 const W = 1080
-const H = 1920
+/** 9:19.5 全面屏比例（与当前 iPhone 主屏幕比例一致） */
+const H = 2340
 const PAD = 72
 const CONTENT_W = W - PAD * 2
 
@@ -249,7 +250,7 @@ function drawPosterBitmap(
 }
 
 /**
- * 生成年度回顾全屏分享图片（1080 × 1920 PNG）。
+ * 生成年度回顾全面屏分享图片（1080 × 2340 PNG）。
  * - 海报按剧名去重，保持原始比例，瀑布流排布（列内固定间距、列顶错开）
  * - 不足 15 张用 5 列；15 张及以上改 7 列；仍超出可用高度时整体缩小并水平居中
  */
@@ -403,13 +404,13 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     }
   })
   const factsHeight = factLayouts.reduce((sum, fact) => sum + fact.height, 0)
-  const wallTop = factsTop + factsHeight + 24
+  const wallStart = factsTop + factsHeight + 24
 
   const quoteLine = 58
   const footTop = H - 68
   const footerLineY = footTop - 18
   const quoteTop = footerLineY - 30 - quoteLine * 2
-  const maxWallHeight = Math.max(160, quoteTop - 40 - wallTop)
+  const maxWallHeight = Math.max(160, quoteTop - 40 - wallStart)
 
   const count = review.posterWall.length
   const cols = count >= 15 ? 7 : 5
@@ -434,6 +435,8 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
 
   let colW = naturalColW
   while (colW > 32 && wallHeightAt(colW) > maxWallHeight) colW *= 0.96
+  const wallHeight = wallHeightAt(colW)
+  const wallTop = wallStart + Math.max(0, (maxWallHeight - wallHeight) / 2)
   const offsetScale = colW / naturalColW
   const offsets = baseOffsets.map((top) => top * offsetScale)
   const wallWidth = colW * cols + gap * (cols - 1)
