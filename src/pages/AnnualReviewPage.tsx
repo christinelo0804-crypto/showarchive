@@ -7,7 +7,7 @@ import { activeShows } from '../db/repositories'
 import { useCachedLiveQuery } from '../lib/liveCache'
 import {
   buildAnnualReview,
-  chineseCount,
+  pickEvenlySpacedIndices,
   type AnnualReview,
   type ReviewNamedCount,
   type ReviewLookups
@@ -22,7 +22,15 @@ import { MAP_DEFAULT_VIEW, cityMapPoint, matchMapCity } from '../lib/mapGeo'
 import { WORLD_LAND_PATH } from '../lib/worldMapPath'
 import type { Show } from '../types'
 
-const CATEGORY_COLORS = ['#d9a05b', '#d99a8f', '#7d9ab3', '#9a86b8', '#7ea896', '#c9a87c']
+// 与统计页深色模式饼图使用同一组琥珀色阶
+const CATEGORY_COLORS = [
+  '#d9a05b',
+  'rgba(217, 160, 91, 0.72)',
+  'rgba(217, 160, 91, 0.5)',
+  'rgba(217, 160, 91, 0.34)',
+  'rgba(217, 160, 91, 0.24)',
+  'rgba(217, 160, 91, 0.18)'
+]
 const REVIEW_MAP_LEGEND_SIZES = [6, 8, 10, 13] as const
 
 /**
@@ -77,10 +85,33 @@ function buildReviewMapPoints(cities: ReviewNamedCount[]): ReviewMapPoint[] {
   }))
 }
 
+function selectCoverGhostPosters(review: AnnualReview): AnnualReview['posterWall'] {
+  const normalized = (title: string) => title.trim() || '未命名'
+  const firstShowByTitle = new Map<string, string>()
+  for (const show of review.shows) {
+    const title = normalized(show.title)
+    const key = `${show.date} ${show.time ?? ''}`
+    const prev = firstShowByTitle.get(title)
+    if (prev == null || key < prev) firstShowByTitle.set(title, key)
+  }
+
+  const chronological = [...review.posterWall].sort((a, b) => {
+    const titleA = normalized(a.title)
+    const titleB = normalized(b.title)
+    const keyA = firstShowByTitle.get(titleA) ?? ''
+    const keyB = firstShowByTitle.get(titleB) ?? ''
+    if (keyA !== keyB) return keyA < keyB ? -1 : 1
+    return titleA.localeCompare(titleB, 'zh-CN')
+  })
+
+  return pickEvenlySpacedIndices(chronological.length).map((index) => chronological[index])
+}
+
 interface SlideDef {
   id: string
   tone?: 'warm' | 'rose' | 'blue'
   center?: boolean
+  backdrop?: ReactNode
   content: ReactNode
 }
 
@@ -258,9 +289,31 @@ export default function AnnualReviewPage() {
   // ---------- 组装各屏 ----------
   const slides: SlideDef[] = []
   if (review) {
+    const coverGhostPosters = selectCoverGhostPosters(review)
+
     slides.push({
       id: 'cover',
       tone: 'warm',
+      backdrop: (
+        <div className="review-cover-atmosphere" aria-hidden="true">
+          <div className="review-cover-beam" />
+          <div className="review-cover-posters">
+            {coverGhostPosters.map((item, i) => (
+              <div
+                className={`review-cover-ghost review-cover-ghost-${i + 1}`}
+                key={item.title}
+              >
+                <ReviewPoster
+                  show={item.show}
+                  kind="fill"
+                  categoryName={item.categoryName}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="review-cover-floor" />
+        </div>
+      ),
       content: (
         <div className="review-cover">
           <p className="review-kicker">Year in Review</p>
@@ -270,10 +323,20 @@ export default function AnnualReviewPage() {
             <br />
             观演档案
           </h1>
-          <p className="review-cover-line">
-            {review.total} 场演出 · {review.cityCount} 座城市 · {review.venueCount} 个场馆
-          </p>
-          <p className="review-cover-foot">ShowArchive · 私人档案</p>
+          <div className="review-cover-bottom">
+            <div className="review-swipe-guide" aria-hidden="true">
+              {[2, 1, 0].map((i) => (
+                <svg
+                  key={i}
+                  viewBox="0 0 16 10"
+                  style={{ '--d': `${(0.55 + i * 0.18).toFixed(2)}s` } as CSSProperties}
+                >
+                  <path d="M2 8 L8 2 L14 8" />
+                </svg>
+              ))}
+            </div>
+            <p className="review-cover-foot">ShowArchive · 私人档案</p>
+          </div>
         </div>
       )
     })
@@ -465,32 +528,35 @@ export default function AnnualReviewPage() {
       )
     })
 
-    if (review.total >= 3 && review.busiest) {
-      const monthMax = Math.max(...review.months)
+    if (review.topVenue) {
+      const venueMax = review.topVenue.count || 1
       slides.push({
-        id: 'months',
+        id: 'venues',
         content: (
           <>
-            <p className="review-kicker">The Year in Months</p>
+            <p className="review-kicker">Your Stages</p>
             <h2 className="review-lead">
-              <span className="num">{review.busiest.month}</span> 月，
+              最常去的地方，
               <br />
-              你走进场馆 <span className="num">{review.busiest.count}</span> 次。
+              是<span className="hl">{review.topVenue.name}</span>。
             </h2>
-            <div className="review-months">
-              {review.months.map((n, idx) => (
+            <p className="review-subcopy gap-bottom">熟悉的路，慢慢走成了仪式。场馆TOP 5：</p>
+            <div className="review-rank-list">
+              {review.venues.map((v, i) => (
                 <div
-                  className={`review-month ${idx + 1 === review.busiest!.month ? 'max' : ''}`}
-                  key={idx}
-                  style={{ '--i': idx } as CSSProperties}
+                  className="review-rank-row"
+                  key={v.name}
+                  style={{ '--i': i } as CSSProperties}
                 >
-                  {idx + 1 === review.busiest!.month && <b>{n}</b>}
-                  <i style={{ height: `${n === 0 ? 2 : (n / monthMax) * 132}px` }} />
-                  <span>{idx + 1}</span>
+                  <span className="no">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="name">{v.name}</span>
+                  <span className="count">{v.count} 场</span>
+                  <span className="barline">
+                    <i style={{ width: `${(v.count / venueMax) * 100}%` }} />
+                  </span>
                 </div>
               ))}
             </div>
-            <p className="review-subcopy">也许那个月，你比平时更需要一个可以坐下来的地方。</p>
           </>
         )
       })
@@ -557,35 +623,69 @@ export default function AnnualReviewPage() {
       })
     }
 
-    if (review.topVenue) {
-      const venueMax = review.topVenue.count || 1
+    if (review.languages) {
       slides.push({
-        id: 'venues',
+        id: 'languages',
+        tone: 'blue',
+        center: true,
         content: (
           <>
-            <p className="review-kicker">Your Stages</p>
+            <p className="review-kicker">Languages</p>
             <h2 className="review-lead">
-              最常去的地方，
+              <span className="num">{review.languageCount}</span>种不同的语言，
               <br />
-              是<span className="hl">{review.topVenue.name}</span>。
+              相同的热爱。
             </h2>
-            <p className="review-subcopy gap-bottom">熟悉的路，慢慢走成了仪式。场馆TOP 5：</p>
-            <div className="review-rank-list">
-              {review.venues.map((v, i) => (
+            <div className={`review-lang-bars${review.languages.length > 8 ? ' compact' : ''}`}>
+              {review.languages.map((l, i) => (
                 <div
-                  className="review-rank-row"
-                  key={v.name}
+                  className="review-lang-row"
+                  key={l.name}
                   style={{ '--i': i } as CSSProperties}
                 >
-                  <span className="no">{String(i + 1).padStart(2, '0')}</span>
-                  <span className="name">{v.name}</span>
-                  <span className="count">{v.count} 场</span>
-                  <span className="barline">
-                    <i style={{ width: `${(v.count / venueMax) * 100}%` }} />
+                  <span className="name" title={l.name}>
+                    {l.name}
+                  </span>
+                  <span className="bar">
+                    <i style={{ width: `${l.pct}%` }} />
+                  </span>
+                  <span className="val">
+                    {l.count} 场<span>{l.pct}%</span>
                   </span>
                 </div>
               ))}
             </div>
+          </>
+        )
+      })
+    }
+
+    if (review.total >= 3 && review.busiest) {
+      const monthMax = Math.max(...review.months)
+      slides.push({
+        id: 'months',
+        content: (
+          <>
+            <p className="review-kicker">The Year in Months</p>
+            <h2 className="review-lead">
+              <span className="num">{review.busiest.month}</span> 月，
+              <br />
+              你走进场馆 <span className="num">{review.busiest.count}</span> 次。
+            </h2>
+            <div className="review-months">
+              {review.months.map((n, idx) => (
+                <div
+                  className={`review-month ${idx + 1 === review.busiest!.month ? 'max' : ''}`}
+                  key={idx}
+                  style={{ '--i': idx } as CSSProperties}
+                >
+                  {idx + 1 === review.busiest!.month && <b>{n}</b>}
+                  <i style={{ height: `${n === 0 ? 2 : (n / monthMax) * 132}px` }} />
+                  <span>{idx + 1}</span>
+                </div>
+              ))}
+            </div>
+            <p className="review-subcopy">也许那个月，你比平时更需要一个可以坐下来的地方。</p>
           </>
         )
       })
@@ -713,23 +813,24 @@ export default function AnnualReviewPage() {
 
     if (review.rating) {
       const { rating } = review
+      const topScore = rating.top[0]?.score
       slides.push({
         id: 'rating',
         content: (
           <>
             <p className="review-kicker">Your Ratings</p>
             <h2 className="review-lead">
-              你认真打了 <span className="num">{rating.count}</span> 次分。
+              喜欢这件事，
+              <br />
+              你用<span className="num">{rating.count}</span>次打分记了下来。
             </h2>
             <p className="review-subcopy gap-bottom">
-              喜欢这件事，你用分数记了下来。
-              <br />
               平均 {rating.avg.toFixed(1)} 分 · {rating.fullCount} 次满分。评分TOP 5：
             </p>
             <div className="review-show-rows">
               {rating.top.map(({ show, score }, i) => (
                 <div
-                  className={`review-show-row${i === 0 ? ' best' : ''}`}
+                  className={`review-show-row${score === topScore ? ' best' : ''}`}
                   key={show.id}
                   style={{ '--i': i } as CSSProperties}
                 >
@@ -757,7 +858,8 @@ export default function AnnualReviewPage() {
             <h2 className="review-lead">
               为了这些现场，
               <br />
-              你付出了{' '}
+              你付出了
+              <br />
               <span className="num">
                 <CountUpMoney value={spend.totalPaid} active={active === spendIndex} />
               </span>
@@ -782,44 +884,6 @@ export default function AnnualReviewPage() {
                 </div>
               ))}
             </div>
-          </>
-        )
-      })
-    }
-
-    if (review.languages) {
-      slides.push({
-        id: 'languages',
-        tone: 'blue',
-        center: true,
-        content: (
-          <>
-            <p className="review-kicker">Languages</p>
-            <h2 className="review-lead">
-              {chineseCount(review.languageCount)}种语言，
-              <br />
-              同一个<span className="hl">舞台</span>。
-            </h2>
-            <div className={`review-lang-bars${review.languages.length > 8 ? ' compact' : ''}`}>
-              {review.languages.map((l, i) => (
-                <div
-                  className="review-lang-row"
-                  key={l.name}
-                  style={{ '--i': i } as CSSProperties}
-                >
-                  <span className="name" title={l.name}>
-                    {l.name}
-                  </span>
-                  <span className="bar">
-                    <i style={{ width: `${l.pct}%` }} />
-                  </span>
-                  <span className="val">
-                    {l.count} 场<span>{l.pct}%</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-            <p className="review-subcopy gap-top">不同的语言，相同的热爱。</p>
           </>
         )
       })
@@ -1077,6 +1141,7 @@ export default function AnnualReviewPage() {
               key={s.id}
               className={`review-slide${s.tone ? ` tone-${s.tone}` : ''}${i === active ? ' is-active' : ''}`}
             >
+              {s.backdrop}
               <div className={`review-slide-body${s.center ? ' center' : ''}`}>{s.content}</div>
               {i < slideCount - 1 && (
                 <button type="button" className="review-hint" onClick={() => goTo(i + 1)}>
