@@ -4954,7 +4954,7 @@ td.pivot-lv {
   right: -18px;
   width: 120px;
   height: 174px;
-  --ghost-opacity: 0.3;
+  --ghost-opacity: 0.38;
   --ghost-rotate: 4deg;
 }
 
@@ -4963,7 +4963,7 @@ td.pivot-lv {
   right: 38px;
   width: 98px;
   height: 144px;
-  --ghost-opacity: 0.23;
+  --ghost-opacity: 0.3;
   --ghost-rotate: -3deg;
 }
 
@@ -4972,7 +4972,7 @@ td.pivot-lv {
   right: -28px;
   width: 108px;
   height: 160px;
-  --ghost-opacity: 0.18;
+  --ghost-opacity: 0.24;
   --ghost-rotate: 2.5deg;
 }
 
@@ -4981,7 +4981,7 @@ td.pivot-lv {
   left: -28px;
   width: 118px;
   height: 172px;
-  --ghost-opacity: 0.22;
+  --ghost-opacity: 0.28;
   --ghost-rotate: -4deg;
 }
 
@@ -4990,7 +4990,7 @@ td.pivot-lv {
   left: 66px;
   width: 96px;
   height: 142px;
-  --ghost-opacity: 0.17;
+  --ghost-opacity: 0.22;
   --ghost-rotate: 3deg;
 }
 
@@ -4999,7 +4999,7 @@ td.pivot-lv {
   left: -34px;
   width: 108px;
   height: 160px;
-  --ghost-opacity: 0.14;
+  --ghost-opacity: 0.18;
   --ghost-rotate: -2deg;
 }
 
@@ -5856,7 +5856,7 @@ td.pivot-lv {
   font-weight: 700;
   line-height: 1;
   margin-bottom: 6px;
-  color: rgba(236, 230, 220, 0.92);
+  color: #e2b071;
 }
 
 .review-trio span {
@@ -5890,33 +5890,6 @@ td.pivot-lv {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.review-tickets {
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.review-ticket {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 60px;
-  padding: 4px;
-  border-radius: 6px;
-  border: 1px dashed rgba(217, 160, 91, 0.35);
-  background: rgba(217, 160, 91, 0.07);
-  overflow: hidden;
-}
-
-.review-ticket-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 4px;
 }
 
 /* ---------- 收尾 ---------- */
@@ -6319,11 +6292,6 @@ td.pivot-lv {
     animation-delay: calc(var(--i, 0) * 40ms + 300ms);
   }
 
-  .review-slide.is-active .review-ticket {
-    animation: review-scale-in 0.5s var(--review-ease) both;
-    animation-delay: calc(var(--i, 0) * 60ms + 380ms);
-  }
-
   .review-slide.is-active .review-trio,
   .review-slide.is-active .review-mosaic-label {
     animation: review-fade 0.4s ease 0.2s both;
@@ -6486,11 +6454,6 @@ td.pivot-lv {
   .review-slide.is-active .review-mosaic-item {
     animation: review-scale-in 0.75s var(--review-ease) both;
     animation-delay: calc(var(--i, 0) * 60ms + 450ms);
-  }
-
-  .review-slide.is-active .review-ticket {
-    animation: review-scale-in 0.75s var(--review-ease) both;
-    animation-delay: calc(var(--i, 0) * 90ms + 550ms);
   }
 
   .review-slide.is-active .review-trio,
