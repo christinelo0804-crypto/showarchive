@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { db } from '../db/db'
 import { activeShows } from '../db/repositories'
 import { useCachedLiveQuery } from '../lib/liveCache'
@@ -15,6 +16,7 @@ import {
 } from '../lib/stats'
 import type { PivotDimKey, PivotMeasure, PivotNode, TimeGranularity } from '../lib/stats'
 import { formatMoney, formatRatio, formatSignedMoney, paidRatio } from '../lib/format'
+import { reviewWindowYear } from '../lib/annualReview'
 
 const DIM_KEYS: PivotDimKey[] = [
   'time',
@@ -236,6 +238,9 @@ export default function StatsPage() {
   const [chartWidth, setChartWidth] = useState(358)
 
   const all = shows ?? []
+  const reviewYear = reviewWindowYear()
+  const reviewYearTotal =
+    reviewYear == null ? 0 : all.filter((s) => s.date.startsWith(`${reviewYear}-`)).length
   const yearOptions = useMemo(() => {
     const set = new Set<string>()
     for (const s of all) {
@@ -461,6 +466,16 @@ export default function StatsPage() {
   return (
     <div className="page">
       <PageHeader eyebrow="Statistics" title="统计" />
+
+      {reviewYear != null && reviewYearTotal > 0 && (
+        <Link className="review-entry-card" to={`/review/${reviewYear}`}>
+          <span className="review-entry-kicker">{reviewYear} · YEAR IN REVIEW</span>
+          <span className="review-entry-main">
+            <span>你的 {reviewYear} 年度回顾已生成</span>
+            <span className="review-entry-arrow">查看 →</span>
+          </span>
+        </Link>
+      )}
 
       {stats.total === 0 ? (
         shows === undefined ? (

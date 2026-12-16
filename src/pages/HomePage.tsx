@@ -11,6 +11,19 @@ import type { Show } from '../types'
 // 瀑布流渐显动画本次会话只播一次（首个可见卡片触发后置位）
 let revealedOnce = false
 
+/**
+ * 网格模式排序：按演出时间倒序（日期 + 场次时间，近的在前、远的在后）。
+ * 同一天内晚场排在早场前；没填时间的排在同日有时间的后面。
+ * 时间完全相同时用 id 兜底，保证顺序稳定（不依赖底层查询的返回顺序）。
+ */
+function compareByShowTimeDesc(a: Show, b: Show): number {
+  const keyA = `${a.date} ${a.time ?? ''}`
+  const keyB = `${b.date} ${b.time ?? ''}`
+  if (keyA !== keyB) return keyA < keyB ? 1 : -1
+  if (a.id === b.id) return 0
+  return a.id < b.id ? 1 : -1
+}
+
 function Reveal({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const [visible, setVisible] = useState(revealedOnce)
@@ -60,10 +73,39 @@ export default function HomePage() {
       return 'grid'
     }
   })
+  const [yearFilter, setYearFilter] = useState<string>('all')
+  const [yearMenuOpen, setYearMenuOpen] = useState(false)
+  const yearMenuRef = useRef<HTMLSpanElement | null>(null)
+
+  /** 年份候选：只列有演出的年份，从新到旧 */
+  const yearOptions = useMemo(
+    () =>
+      shows
+        ? [...new Set(shows.map((s) => s.date.slice(0, 4)))].filter(Boolean).sort().reverse()
+        : [],
+    [shows]
+  )
+  // 数据变化后，原先选中的年份可能已经没有演出：回落到「全部年份」
+  const activeYear = yearFilter !== 'all' && yearOptions.includes(yearFilter) ? yearFilter : 'all'
+  const filteredShows = useMemo(
+    () =>
+      shows
+        ? activeYear === 'all'
+          ? shows
+          : shows.filter((s) => s.date.slice(0, 4) === activeYear)
+        : shows,
+    [shows, activeYear]
+  )
+
+  // 只有网格模式按「演出日期 + 场次时间」倒序；瀑布流仍用 activeShows() 的原始顺序
+  const gridShows = useMemo(
+    () => (filteredShows ? [...filteredShows].sort(compareByShowTimeDesc) : filteredShows),
+    [filteredShows]
+  )
   const masonryColumns = useMemo(() => {
     const columns: Show[][] = [[], []]
     const heights = [0, 0]
-    for (const show of shows ?? []) {
+    for (const show of filteredShows ?? []) {
       const aspect =
         show.poster?.width && show.poster?.height
           ? show.poster.width / show.poster.height
@@ -73,7 +115,26 @@ export default function HomePage() {
       heights[col] += 1 / aspect
     }
     return columns
-  }, [shows])
+  }, [filteredShows])
+
+  // 年份下拉：点击外部或按 Esc 关闭
+  useEffect(() => {
+    if (!yearMenuOpen) return
+    const onDocClick = (e: globalThis.MouseEvent) => {
+      if (yearMenuRef.current && !yearMenuRef.current.contains(e.target as Node)) {
+        setYearMenuOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setYearMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onDocClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDocClick)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [yearMenuOpen])
 
   const categoryNameMap = useMemo(
     () => new Map((categories ?? []).map((c) => [c.id, c.name])),
@@ -95,6 +156,54 @@ export default function HomePage() {
       <PageHeader
         eyebrow="ShowArchive"
         title="我的观演档案"
+        topAction={
+          yearOptions.length > 0 ? (
+            <span className="home-year-wrap" ref={yearMenuRef}>
+              <button
+                type="button"
+                className={`home-year ${activeYear === 'all' ? 'idle' : ''}`}
+                onClick={() => setYearMenuOpen((o) => !o)}
+                aria-haspopup="listbox"
+                aria-expanded={yearMenuOpen}
+                aria-label="按年份筛选海报墙"
+              >
+                {activeYear === 'all' ? '全部年份' : `${activeYear} 年`}
+                <span className="calendar-year-chev">▾</span>
+              </button>
+              {yearMenuOpen && (
+                <span className="calendar-year-menu" role="listbox" aria-label="年份">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={activeYear === 'all'}
+                    className={`calendar-year-opt ${activeYear === 'all' ? 'on' : ''}`}
+                    onClick={() => {
+                      setYearFilter('all')
+                      setYearMenuOpen(false)
+                    }}
+                  >
+                    全部年份
+                  </button>
+                  {yearOptions.map((y) => (
+                    <button
+                      key={y}
+                      type="button"
+                      role="option"
+                      aria-selected={activeYear === y}
+                      className={`calendar-year-opt ${activeYear === y ? 'on' : ''}`}
+                      onClick={() => {
+                        setYearFilter(y)
+                        setYearMenuOpen(false)
+                      }}
+                    >
+                      {y} 年
+                    </button>
+                  ))}
+                </span>
+              )}
+            </span>
+          ) : undefined
+        }
         action={
           <div className="wall-toggle">
             <button
@@ -125,7 +234,7 @@ export default function HomePage() {
       ) : (
         wallStyle === 'grid' ? (
           <div className="poster-wall">
-            {shows.map((show) => (
+            {gridShows?.map((show) => (
               <PosterCard
                 key={show.id}
                 show={show}
