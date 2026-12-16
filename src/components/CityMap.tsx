@@ -17,7 +17,7 @@ export interface CityMapPoint {
 }
 
 /** 圆点基准直径（px），分档在此基础上放大 */
-const DOT_BASE_SIZE = 14
+export const DOT_BASE_SIZE = 14
 
 /**
  * 按场次分四档：点越大越亮；4 场以上额外带外发光。
