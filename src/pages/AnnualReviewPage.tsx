@@ -9,6 +9,7 @@ import {
   buildAnnualReview,
   pickEvenlySpacedIndices,
   type AnnualReview,
+  type ReviewKeepsake,
   type ReviewNamedCount,
   type ReviewLookups
 } from '../lib/annualReview'
@@ -152,6 +153,54 @@ function ReviewPoster({
     >
       <span className="review-poster-title">{show.title}</span>
     </span>
+  )
+}
+
+/** 记录与影像：一条可循环的胶片轨道，静态时居中展示 */
+function ReviewFilmRow({
+  images,
+  reverse = false,
+  animated,
+  speed
+}: {
+  images: ReviewKeepsake[]
+  reverse?: boolean
+  animated: boolean
+  speed: number
+}) {
+  if (images.length === 0) return null
+  const copies = animated ? [0, 1, 2] : [0]
+  const sequenceWidth = images.length * 112
+  const duration = Math.max(24, sequenceWidth / speed)
+
+  return (
+    <div className="review-film-row" aria-hidden="true">
+      <div className="review-film-window">
+        <div
+          className={`review-film-track${reverse ? ' reverse' : ''}${
+            animated ? ' is-animating' : ' is-static'
+          }`}
+          style={
+            animated
+              ? ({
+                  '--film-end': `-${sequenceWidth}px`,
+                  '--film-duration': `${duration.toFixed(1)}s`
+                } as CSSProperties)
+              : undefined
+          }
+        >
+          {copies.map((copy) => (
+            <div className="review-film-sequence" key={copy}>
+              {images.map((image) => (
+                <span className="review-film-frame" key={`${image.key}-${copy}`}>
+                  <ImagePreview asset={image.asset} className="review-film-img" preferThumb />
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -895,6 +944,9 @@ export default function AnnualReviewPage() {
       if (k.recordCount > 0) trio.push({ label: '条观演记录', value: k.recordCount })
       if (k.ticketCount > 0) trio.push({ label: '张票根', value: k.ticketCount })
       if (k.photoCount > 0) trio.push({ label: '张现场照', value: k.photoCount })
+      const filmRowA = k.images.filter((_, i) => i % 2 === 0)
+      const filmRowB = k.images.filter((_, i) => i % 2 === 1)
+      const animateFilm = k.images.length >= 6
       slides.push({
         id: 'keepsakes',
         tone: 'rose',
@@ -917,18 +969,18 @@ export default function AnnualReviewPage() {
                 </div>
               ))}
             </div>
-            {k.images.length > 0 && <p className="review-mosaic-label">影像记录</p>}
+            {k.images.length > 0 && <p className="review-film-label">影像记录</p>}
             {k.images.length > 0 && (
-              <div className="review-mosaic">
-                {k.images.map((p, i) => (
-                  <span
-                    className="review-mosaic-item"
-                    key={p.key}
-                    style={{ '--i': i } as CSSProperties}
-                  >
-                    <ImagePreview asset={p.asset} className="review-mosaic-img" preferThumb />
-                  </span>
-                ))}
+              <div className="review-film-stack" aria-label="影像记录胶片带">
+                <ReviewFilmRow images={filmRowA} animated={animateFilm} speed={23.5} />
+                {filmRowB.length > 0 && (
+                  <ReviewFilmRow
+                    images={filmRowB}
+                    reverse
+                    animated={animateFilm}
+                    speed={21.3}
+                  />
+                )}
               </div>
             )}
           </>
