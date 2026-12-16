@@ -115,7 +115,8 @@ try {
       venueId: 'cd1',
       status: 'upcoming',
       languageId: 'en',
-      seatViewImage: { contentType: 'image/jpeg', display: new Blob(['y']) }
+      seatViewImage: { contentType: 'image/jpeg', display: new Blob(['y']) },
+      noteImages: [{ contentType: 'image/jpeg', display: new Blob(['z']) }]
     })
   ]
 
@@ -172,12 +173,12 @@ try {
     eq('语言数', r.languageCount, 2)
     eq('语言分布', r.languages && r.languages.map((l) => [l.name, l.count]), [['中文', 4], ['英语', 1]])
     eq('观演记录=该年演出记录数', r.keepsakes && r.keepsakes.recordCount, 5)
-    eq('票根/现场照', r.keepsakes && [r.keepsakes.ticketCount, r.keepsakes.photoCount], [1, 1])
-    eq('影像数量', r.keepsakes && r.keepsakes.images.length, 2)
+    eq('票根/现场照', r.keepsakes && [r.keepsakes.ticketCount, r.keepsakes.photoCount], [1, 2])
+    eq('影像数量（不限制一场一张）', r.keepsakes && r.keepsakes.images.length, 3)
     eq(
-      '影像一场只取一张',
+      '同一场演出可提供多张影像',
       r.keepsakes && new Set(r.keepsakes.images.map((image) => image.showId)).size,
-      r.keepsakes?.images.length
+      2
     )
     eq('第一场', r.firstShow.title, '罗密欧与朱丽叶')
     eq('最后一场', r.lastShow && r.lastShow.title, '剧院魅影')
