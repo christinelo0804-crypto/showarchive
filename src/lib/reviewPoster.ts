@@ -252,7 +252,7 @@ function drawPosterBitmap(
 /**
  * 生成年度回顾全面屏分享图片（1080 × 2340 PNG）。
  * - 海报按剧名去重，保持原始比例，瀑布流排布（列内固定间距、列顶错开）
- * - 不足 15 张用 5 列；15 张及以上改 7 列；仍超出可用高度时整体缩小并水平居中
+ * - 不足 15 张用 5 列，15–34 张用 6 列，35 张及以上用 7 列
  */
 export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob> {
   if (typeof document === 'undefined') throw new Error('当前环境不支持导出')
@@ -281,9 +281,9 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('无法创建画布')
 
-  const VALUE_FONT: PosterFont = { weight: 700, size: 32, family: SERIF }
-  const SMALL_VALUE_FONT: PosterFont = { weight: 400, size: 26, family: BODY }
-  const LABEL_FONT: PosterFont = { weight: 400, size: 28, family: BODY }
+  const VALUE_FONT: PosterFont = { weight: 700, size: 36, family: SERIF }
+  const SMALL_VALUE_FONT: PosterFont = { weight: 400, size: 28, family: BODY }
+  const LABEL_FONT: PosterFont = { weight: 400, size: 30, family: BODY }
   const VALUE_COLOR = 'rgba(236, 230, 220, 0.9)'
   const MUTED_COLOR = 'rgba(236, 230, 220, 0.46)'
   const ACCENT_COLOR = '#e2b071'
@@ -393,14 +393,15 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   const lineY = 374
   const dividerY = 442
   const factsTop = 476
-  const factLineStep = 36
+  const factLineStep = 40
+  const factBaseline = 33
   const factLayouts = facts.map((fact) => {
     const lines =
       fact.lines ?? wrapParts(ctx, fact.parts ?? [], maxValueWidth(fact.label))
     return {
       ...fact,
       lines,
-      height: 52 + Math.max(0, lines.length - 1) * factLineStep
+      height: 58 + Math.max(0, lines.length - 1) * factLineStep
     }
   })
   const factsHeight = factLayouts.reduce((sum, fact) => sum + fact.height, 0)
@@ -409,15 +410,20 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   const quoteLine = 58
   const footTop = H - 68
   const footerLineY = footTop - 18
-  const quoteTop = footerLineY - 30 - quoteLine * 2
+  const quoteTop = footerLineY - 34 - quoteLine
   const maxWallHeight = Math.max(160, quoteTop - 40 - wallStart)
 
   const count = review.posterWall.length
-  const cols = count >= 15 ? 7 : 5
+  const cols = count >= 35 ? 7 : count >= 15 ? 6 : 5
   const gap = 10
   const naturalColW = (CONTENT_W - gap * (cols - 1)) / cols
-  // 各列顶部错开，让海报墙保持错落感；超过 15 张时减小错开幅度以节省高度
-  const baseOffsets = cols === 5 ? [24, 0, 48, 16, 36] : [24, 56, 0, 40, 72, 16, 48]
+  // 各列顶部错开，让海报墙保持错落感
+  const baseOffsets =
+    cols === 5
+      ? [24, 0, 48, 16, 36]
+      : cols === 6
+        ? [24, 56, 0, 40, 72, 16]
+        : [24, 56, 0, 40, 72, 16, 48]
 
   function wallHeightAt(colWidth: number): number {
     const factor = colWidth / naturalColW
@@ -516,7 +522,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     `${review.cityCount} 座城市 · ${review.venueCount} 个场馆`,
     PAD,
     lineY,
-    { weight: 400, size: 28, family: BODY },
+    { weight: 400, size: 30, family: BODY },
     'rgba(236, 230, 220, 0.6)',
     'left',
     CONTENT_W
@@ -534,7 +540,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   for (const fact of factLayouts) {
     drawText(ctx, fact.label, PAD, rowY + 3, LABEL_FONT, 'rgba(236, 230, 220, 0.5)')
     fact.lines.forEach((line, lineIndex) => {
-      drawPartsRight(ctx, line, W - PAD, rowY + 29 + lineIndex * factLineStep)
+      drawPartsRight(ctx, line, W - PAD, rowY + factBaseline + lineIndex * factLineStep)
     })
     rowY += fact.height
   }
@@ -564,17 +570,9 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   // 收尾句
   drawText(
     ctx,
-    `${review.year} 的幕布落下。`,
+    `${review.year + 1}，继续入场`,
     PAD,
     quoteTop,
-    { weight: 700, size: 44, family: SERIF },
-    'rgba(236, 230, 220, 0.88)'
-  )
-  drawText(
-    ctx,
-    '下一场，继续入场。',
-    PAD,
-    quoteTop + quoteLine,
     { weight: 700, size: 44, family: SERIF },
     'rgba(236, 230, 220, 0.88)'
   )
