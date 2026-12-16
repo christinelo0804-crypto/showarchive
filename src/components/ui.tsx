@@ -14,12 +14,15 @@ export function PageHeader({
   title,
   subtitle,
   action,
+  topAction,
   back
 }: {
   eyebrow?: string
   title: string
   subtitle?: string
   action?: ReactNode
+  /** 页头最上方空白行右侧的附属控件（目前首页用来放年份筛选）；不增加页头高度 */
+  topAction?: ReactNode
   back?: boolean | (() => void)
 }) {
   return (
@@ -35,6 +38,7 @@ export function PageHeader({
             ‹
           </button>
         )}
+        {topAction}
       </div>
       {eyebrow && <p className="eyebrow">{eyebrow}</p>}
       <div className="page-header-row">
