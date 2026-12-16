@@ -387,12 +387,12 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   }
 
   // 固定 9:16 全屏画布：标题区保留舒展但略收紧的垂直间距，收尾句与署名固定在底部
-  const labelY = 52
-  const yearY = 101
-  const copyY = 286
-  const lineY = 374
-  const dividerY = 442
-  const factsTop = 476
+  const labelY = 54
+  const yearY = 114
+  const copyY = 320
+  const lineY = 418
+  const dividerY = 500
+  const factsTop = 538
   const factLineStep = 40
   const factBaseline = 33
   const factLayouts = facts.map((fact) => {
@@ -420,10 +420,10 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   // 各列顶部错开，让海报墙保持错落感
   const baseOffsets =
     cols === 5
-      ? [24, 0, 48, 16, 36]
+      ? [52, 0, 108, 32, 78]
       : cols === 6
-        ? [24, 56, 0, 40, 72, 16]
-        : [24, 56, 0, 40, 72, 16, 48]
+        ? [64, 144, 0, 104, 184, 32]
+        : [56, 132, 0, 96, 168, 28, 112]
 
   function wallHeightAt(colWidth: number): number {
     const factor = colWidth / naturalColW
@@ -493,7 +493,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     'SHOWARCHIVE · YEAR IN REVIEW',
     PAD,
     labelY,
-    { weight: 400, size: 19, family: MONO },
+    { weight: 400, size: 21, family: MONO },
     'rgba(217, 160, 91, 0.8)'
   )
   if ('letterSpacing' in spacedCtx) spacedCtx.letterSpacing = '0px'
@@ -504,7 +504,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     String(review.year),
     PAD,
     yearY,
-    { weight: 700, size: 140, family: SERIF },
+    { weight: 700, size: 150, family: SERIF },
     '#f4efe6'
   )
   drawText(
@@ -512,7 +512,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     `幕布为你拉开了 ${review.total} 次。`,
     PAD,
     copyY,
-    { weight: 700, size: 52, family: SERIF },
+    { weight: 700, size: 56, family: SERIF },
     '#f4efe6',
     'left',
     CONTENT_W
@@ -522,7 +522,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
     `${review.cityCount} 座城市 · ${review.venueCount} 个场馆`,
     PAD,
     lineY,
-    { weight: 400, size: 30, family: BODY },
+    { weight: 400, size: 32, family: BODY },
     'rgba(236, 230, 220, 0.6)',
     'left',
     CONTENT_W
