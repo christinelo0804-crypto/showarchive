@@ -352,7 +352,7 @@ export function buildAnnualReview(
     }))
   }
 
-  // 记录与影像：观演记录 = 该年的演出记录条数；影像不含海报，一场演出最多选一张
+  // 记录与影像：观演记录 = 该年的演出记录条数；影像不含海报，全部按时间进入胶片带
   let ticketCount = 0
   let photoCount = 0
   for (const s of yearShows) {
@@ -361,23 +361,22 @@ export function buildAnnualReview(
     photoCount += s.noteImages?.length ?? 0
   }
 
-  const imageCandidates = yearShows
-    .filter((s) => s.seatViewImage || (s.noteImages?.length ?? 0) > 0 || s.ticketImage)
-    .sort((a, b) => byShowTimeDesc(b, a))
-  const images = pickEvenlySpacedIndices(imageCandidates.length, 9).flatMap((index) => {
-    const show = imageCandidates[index]
+  const images: ReviewKeepsake[] = []
+  for (const show of [...yearShows].sort((a, b) => byShowTimeDesc(b, a))) {
     if (show.seatViewImage) {
-      return [{ key: `${show.id}-seat`, showId: show.id, asset: show.seatViewImage }]
+      images.push({ key: `${show.id}-seat`, showId: show.id, asset: show.seatViewImage })
     }
-    const note = show.noteImages?.[0]
-    if (note) {
-      return [{ key: `${show.id}-note-0`, showId: show.id, asset: note }]
+    for (let i = 0; i < (show.noteImages?.length ?? 0); i++) {
+      images.push({
+        key: `${show.id}-note-${i}`,
+        showId: show.id,
+        asset: show.noteImages![i]
+      })
     }
     if (show.ticketImage) {
-      return [{ key: `${show.id}-ticket`, showId: show.id, asset: show.ticketImage }]
+      images.push({ key: `${show.id}-ticket`, showId: show.id, asset: show.ticketImage })
     }
-    return []
-  })
+  }
   const keepsakes: ReviewKeepsakes = {
     recordCount: total,
     ticketCount,
