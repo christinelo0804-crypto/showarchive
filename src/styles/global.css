@@ -2561,17 +2561,21 @@ a {
   color: var(--color-text-2);
 }
 
-.city-map {
+/* 「我的演出」地图与年度回顾静态地图共用同一套地图框 / 陆地轮廓样式 */
+.city-map,
+.review-city-map {
   position: relative;
   border: 1px solid var(--color-line-soft);
   border-radius: var(--radius-md);
   background: var(--color-sunken);
   overflow: hidden;
+  isolation: isolate;
+}
+
+.city-map {
   /* 地图要自己处理拖动/缩放，禁止浏览器的默认手势 */
   touch-action: none;
   cursor: grab;
-  /* 让圆点的叠加混合只作用于地图内部，不外溢到页面 */
-  isolation: isolate;
 }
 
 .city-map-canvas {
@@ -2586,7 +2590,8 @@ a {
   height: 100%;
 }
 
-.city-map-land {
+.city-map-land,
+.review-city-map-land {
   fill: var(--color-surface-strong);
   stroke: var(--color-line-soft);
   stroke-width: 0.6;
@@ -5077,6 +5082,71 @@ td.pivot-lv {
 
 /* ---------- 城市 ---------- */
 
+.review-city-map {
+  /* 年度回顾固定深色：把共享地图令牌固定到深色主题的值 */
+  --color-line-soft: rgba(236, 230, 220, 0.08);
+  --color-surface-strong: rgba(236, 230, 220, 0.08);
+  --color-sunken: rgba(8, 8, 20, 0.22);
+  margin: 12px 0 8px;
+}
+
+.review-city-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.review-city-map-mark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.review-city-map-dot {
+  fill: #d9a05b;
+  mix-blend-mode: screen;
+}
+
+.review-city-map-glow {
+  fill: rgba(217, 160, 91, 0.24);
+}
+
+.review-city-map-ring {
+  fill: none;
+  stroke: rgba(226, 177, 113, 0.85);
+  stroke-width: 0.9;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.review-city-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+  margin: 0 2px 12px;
+  font-size: 10.5px;
+  color: rgba(236, 230, 220, 0.45);
+}
+
+.review-city-map-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.review-city-map-legend i {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #d9a05b;
+}
+
+.review-city-map-legend + .review-city-list {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
 .review-city-list {
   display: flex;
   flex-direction: column;
@@ -5088,6 +5158,11 @@ td.pivot-lv {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px 18px;
+}
+
+.review-city-list.two-col .review-city-row {
+  grid-template-columns: 50px 1fr 22px;
+  gap: 8px;
 }
 
 .review-city-row {
@@ -5119,6 +5194,32 @@ td.pivot-lv {
   font-size: 14px;
   font-weight: 700;
   color: rgba(236, 230, 220, 0.88);
+}
+
+@keyframes review-city-light {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes review-city-ring {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
 }
 
 /* ---------- 月度 ---------- */
@@ -5519,11 +5620,19 @@ td.pivot-lv {
 
 .review-lang-row {
   display: grid;
-  grid-template-columns: 58px 1fr 84px;
+  grid-template-columns: 96px minmax(0, 1fr) 84px;
   align-items: center;
   gap: 12px;
+  height: 24px;
   font-size: 13px;
   color: rgba(236, 230, 220, 0.78);
+}
+
+.review-lang-row .name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .review-lang-row .bar {
@@ -6241,5 +6350,18 @@ td.pivot-lv {
 
   .review-slide.is-active .review-hint {
     animation: review-fade 0.8s ease 0.95s both;
+  }
+
+  /* 城市地图：只在城市屏成为当前页时逐点播放；离开再回来会重新播放 */
+  .review-city-map-mark {
+    opacity: 0;
+  }
+
+  .review-slide.is-active .review-city-map-mark {
+    animation: review-city-light 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0s) both;
+  }
+
+  .review-slide.is-active .review-city-map-ring {
+    animation: review-city-ring 0.8s ease-out calc(var(--d, 0s) + 0.07s) both;
   }
 }
