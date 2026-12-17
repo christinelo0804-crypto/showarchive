@@ -46,8 +46,40 @@ export const MAP_DEFAULT_VIEW: MapView = viewFromBounds(94, 149, 48, 15)
  */
 export const MAP_CARD_ASPECT = MAP_DEFAULT_VIEW.h / MAP_DEFAULT_VIEW.w
 
-/** 最小视图宽度（约 25 倍放大） */
-export const MAP_MIN_VIEW_W = 40
+/** 最小视图宽度（约 25.5 倍放大；广州—佛山等相邻城市光点也能分开） */
+export const MAP_MIN_VIEW_W = 6
+
+/** 放大到该视图宽度以内时，有精细底图的区域切换为 Natural Earth 10m */
+export const MAP_DETAIL_VIEW_W = 60
+
+export type CityMapLandLayer = 'global' | 'east-asia' | 'europe'
+
+/**
+ * 10m 高精度图层覆盖范围与生成脚本一致。
+ * 只有当前视口完整落在范围内才启用，避免把矩形裁剪边带进画面。
+ */
+const MAP_DETAIL_REGIONS: ReadonlyArray<{
+  layer: Exclude<CityMapLandLayer, 'global'>
+  bounds: MapView
+}> = [
+  { layer: 'east-asia', bounds: viewFromBounds(65, 155, 60, -15) },
+  { layer: 'europe', bounds: viewFromBounds(-15, 45, 72, 30) }
+]
+
+export function cityMapLandLayer(view: MapView): CityMapLandLayer {
+  if (view.w > MAP_DETAIL_VIEW_W) return 'global'
+  for (const { layer, bounds } of MAP_DETAIL_REGIONS) {
+    if (
+      view.x >= bounds.x &&
+      view.y >= bounds.y &&
+      view.x + view.w <= bounds.x + bounds.w &&
+      view.y + view.h <= bounds.y + bounds.h
+    ) {
+      return layer
+    }
+  }
+  return 'global'
+}
 
 /**
  * 把视图限制在地图范围内，并不改变长宽比：

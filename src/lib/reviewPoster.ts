@@ -359,7 +359,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
         : wrapParts(ctx, candidate(1), ratingMaxWidth)
     facts.push({ label: '最高评分', lines: ratingLines })
     facts.push({
-      label: '平均评分',
+      label: '场均评分',
       parts: [{ text: `${rating.avg.toFixed(1)} 分`, font: VALUE_FONT, color: ACCENT_COLOR }]
     })
   }
@@ -509,7 +509,7 @@ export async function createReviewPosterBlob(review: AnnualReview): Promise<Blob
   )
   drawText(
     ctx,
-    `幕布为你拉开了 ${review.total} 次。`,
+    `舞台灯光为你亮起了 ${review.total} 次。`,
     PAD,
     copyY,
     { weight: 700, size: 56, family: SERIF },

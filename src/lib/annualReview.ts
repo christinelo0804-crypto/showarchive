@@ -36,6 +36,8 @@ export interface ReviewRating {
   /** 并列最高分的全部演出，按演出时间从早到晚排列 */
   topScoreShows: Array<{ show: Show; score: number }>
   top: Array<{ show: Show; score: number }>
+  /** 评分最低的 5 场（同分时最近演出在前） */
+  bottom: Array<{ show: Show; score: number }>
 }
 
 export interface ReviewSpend {
@@ -87,6 +89,7 @@ export interface AnnualReview {
   topCategory: ReviewCategoryStat | null
   venues: ReviewNamedCount[]
   topVenue: ReviewNamedCount | null
+  newVenues: string[]
   allTitlesCount: number
   firstTimeShowCount: number
   rewatchTitles: ReviewRewatchTitle[]
@@ -217,6 +220,17 @@ export function buildAnnualReview(
     .filter(([id]) => firstYearByCity.get(id) === year)
     .map(([, v]) => v.name)
     .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+  const firstYearByVenue = new Map<string, number>()
+  for (const s of shows) {
+    const y = yearOf(s)
+    if (!Number.isFinite(y)) continue
+    const prev = firstYearByVenue.get(s.venueId)
+    if (prev == null || y < prev) firstYearByVenue.set(s.venueId, y)
+  }
+  const newVenues = [...venueCounts.entries()]
+    .filter(([id]) => firstYearByVenue.get(id) === year)
+    .map(([, v]) => v.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'))
 
   // 月度分布
   const months = Array.from({ length: 12 }, () => 0)
@@ -250,7 +264,7 @@ export function buildAnnualReview(
   }
   const topCategory = categoryAll[0] ?? null
 
-  const venues = venueStats.slice(0, 5)
+  const venues = venueStats.slice(0, 8)
   const topVenue = venueStats[0] ?? null
 
   // 剧目：重刷 / 首次看
@@ -309,6 +323,10 @@ export function buildAnnualReview(
       topScoreShows: topScoreShows.map((s) => ({ show: s, score: s.rating as number })),
       top: [...rated]
         .sort((a, b) => (b.rating as number) - (a.rating as number) || byShowTimeDesc(a, b))
+        .slice(0, 5)
+        .map((s) => ({ show: s, score: s.rating as number })),
+      bottom: [...rated]
+        .sort((a, b) => (a.rating as number) - (b.rating as number) || byShowTimeDesc(a, b))
         .slice(0, 5)
         .map((s) => ({ show: s, score: s.rating as number }))
     }
@@ -416,6 +434,7 @@ export function buildAnnualReview(
     topCategory,
     venues,
     topVenue,
+    newVenues,
     allTitlesCount,
     firstTimeShowCount,
     rewatchTitles,
