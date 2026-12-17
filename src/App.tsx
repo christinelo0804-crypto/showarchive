@@ -39,7 +39,6 @@ const PRIMARY_PREFETCH: Array<() => Promise<unknown>> = [
 ]
 
 const SECONDARY_PREFETCH: Array<() => Promise<unknown>> = [
-  () => import('./components/CityMap'),
   () => import('./pages/ShowDetailPage'),
   () => import('./pages/EditShowPage'),
   () => import('./pages/DraftsPage'),
