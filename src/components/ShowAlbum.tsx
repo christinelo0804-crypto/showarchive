@@ -123,6 +123,7 @@ export function ShowAlbum({
                           posterCrop={show.posterCrop}
                           title={show.title}
                           className=""
+                          decoding="sync"
                         />
                       ) : (
                         <AlbumCover show={show} categoryName={level1Name(show)} />
@@ -159,6 +160,7 @@ export function ShowAlbum({
                                 alt={`${show.title} 图片 ${index + 1}`}
                                 className="show-album-photo-img"
                                 preferThumb
+                                decoding="sync"
                               />
                             </span>
                           ))}

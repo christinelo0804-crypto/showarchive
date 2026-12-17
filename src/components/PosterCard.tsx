@@ -33,11 +33,14 @@ function getPosterUrl(show: Show): string | null {
 export function PosterCard({
   show,
   variant = 'grid',
-  categoryName = ''
+  categoryName = '',
+  eager = false
 }: {
   show: Show
   variant?: 'grid' | 'masonry'
   categoryName?: string
+  /** 首屏卡片直接加载，避免懒加载让用户看到空海报位 */
+  eager?: boolean
 }) {
   const colors = useMemo(() => coverColors(show.title, categoryName), [show.title, categoryName])
   const size = coverSize(show.title)
@@ -69,12 +72,32 @@ export function PosterCard({
       aria-label={show.title}
     >
       {posterUrl && !fitMode && (
-        <img className="poster-img" src={posterUrl} alt={show.title} loading="lazy" style={coverStyle} />
+        <img
+          className="poster-img"
+          src={posterUrl}
+          alt={show.title}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="sync"
+          style={coverStyle}
+        />
       )}
       {posterUrl && fitMode && (
         <>
-          <img className="poster-fit-bg" src={posterUrl} alt="" aria-hidden="true" />
-          <img className="poster-fit-img" src={posterUrl} alt={show.title} loading="lazy" />
+          <img
+            className="poster-fit-bg"
+            src={posterUrl}
+            alt=""
+            aria-hidden="true"
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="sync"
+          />
+          <img
+            className="poster-fit-img"
+            src={posterUrl}
+            alt={show.title}
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="sync"
+          />
         </>
       )}
       {!posterUrl && (

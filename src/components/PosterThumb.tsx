@@ -10,13 +10,15 @@ export function PosterThumb({
   poster,
   posterCrop,
   title,
-  className
+  className,
+  decoding = 'sync'
 }: {
   poster?: ImageAsset
   /** 手动裁切设置；为空表示按宽高比自动判断 */
   posterCrop?: PosterCrop | null
   title?: string
   className: string
+  decoding?: 'sync' | 'async' | 'auto'
 }) {
   if (!poster) return null
   const crop = resolveCrop({ poster, posterCrop: posterCrop ?? undefined })
@@ -25,17 +27,33 @@ export function PosterThumb({
   if (crop.mode === 'fit') {
     return (
       <>
-        <ImagePreview asset={poster} alt="" className="thumb-fit-bg" preferThumb />
+        <ImagePreview
+          asset={poster}
+          alt=""
+          className="thumb-fit-bg"
+          preferThumb
+          decoding={decoding}
+        />
         <ImagePreview
           asset={poster}
           alt={title ?? ''}
           className={`${className} thumb-fit-fg`}
           style={style}
           preferThumb
+          decoding={decoding}
         />
       </>
     )
   }
 
-  return <ImagePreview asset={poster} alt={title ?? ''} className={className} style={style} preferThumb />
+  return (
+    <ImagePreview
+      asset={poster}
+      alt={title ?? ''}
+      className={className}
+      style={style}
+      preferThumb
+      decoding={decoding}
+    />
+  )
 }

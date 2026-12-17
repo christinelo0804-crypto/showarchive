@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import {
   addCategory,
@@ -11,6 +10,7 @@ import {
 } from '../db/repositories'
 import type { ShowPayload } from '../db/repositories'
 import { processImageFile } from '../lib/image'
+import { useCachedLiveQuery } from '../lib/liveCache'
 import type { Category, ImageAsset, PosterCrop, Show, ShowStatus } from '../types'
 import { Button, PageHeader, SectionTitle, StarRating } from './ui'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -339,11 +339,11 @@ export function ShowForm({
   onCancel?: () => void
 }) {
   const toast = useToast()
-  const cities = useLiveQuery(() => db.cities.toArray(), [])
-  const venues = useLiveQuery(() => db.venues.toArray(), [])
-  const categories = useLiveQuery(() => db.categories.toArray(), [])
-  const languages = useLiveQuery(() => db.languages.toArray(), [])
-  const channels = useLiveQuery(() => db.ticketChannels.toArray(), [])
+  const cities = useCachedLiveQuery('cities', () => db.cities.toArray())
+  const venues = useCachedLiveQuery('venues', () => db.venues.toArray())
+  const categories = useCachedLiveQuery('categories', () => db.categories.toArray())
+  const languages = useCachedLiveQuery('languages', () => db.languages.toArray())
+  const channels = useCachedLiveQuery('ticket-channels', () => db.ticketChannels.toArray())
 
   const [form, setForm] = useState<FormState>(initialForm)
   const [dirty, setDirty] = useState(false)

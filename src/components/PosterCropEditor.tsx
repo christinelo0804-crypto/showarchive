@@ -114,8 +114,24 @@ export function PosterCropEditor({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
         >
-          {isFit && <img className="crop-blur" src={url} alt="" aria-hidden="true" draggable={false} />}
-          <img className="crop-image" src={url} alt="" style={imageStyle(crop)} draggable={false} />
+          {isFit && (
+            <img
+              className="crop-blur"
+              src={url}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              draggable={false}
+            />
+          )}
+          <img
+            className="crop-image"
+            src={url}
+            alt=""
+            style={imageStyle(crop)}
+            decoding="sync"
+            draggable={false}
+          />
           <span className="crop-thirds" aria-hidden="true" />
         </div>
         <p className="crop-hint">

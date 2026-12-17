@@ -84,7 +84,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
         className="splash-curtain-left"
         src={curtainUrl}
         alt=""
-        decoding="async"
+        decoding="sync"
         fetchPriority="high"
         draggable={false}
       />
@@ -92,7 +92,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
         className="splash-curtain-right"
         src={curtainUrl}
         alt=""
-        decoding="async"
+        decoding="sync"
         fetchPriority="high"
         draggable={false}
       />
