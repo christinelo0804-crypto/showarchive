@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
+import { lazy, useEffect, useLayoutEffect } from 'react'
 import { useState } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
@@ -15,7 +15,6 @@ import { preloadLiveCache, preloadReferenceCache } from './lib/liveCache'
 const routerBasename =
   import.meta.env.BASE_URL === '/' ? '/' : import.meta.env.BASE_URL.replace(/\/+$/, '')
 
-const HomePage = lazy(() => import('./pages/HomePage'))
 const ShowsPage = lazy(() => import('./pages/ShowsPage'))
 const DraftsPage = lazy(() => import('./pages/DraftsPage'))
 const ShowDetailPage = lazy(() => import('./pages/ShowDetailPage'))
@@ -30,16 +29,6 @@ const LanguageManagePage = lazy(() => import('./pages/LanguageManagePage'))
 const TicketChannelManagePage = lazy(() => import('./pages/TicketChannelManagePage'))
 const RecycleBinPage = lazy(() => import('./pages/RecycleBinPage'))
 const AnnualReviewPage = lazy(() => import('./pages/AnnualReviewPage'))
-
-function Loading() {
-  return (
-    <div className="app-shell">
-      <main className="app-main">
-        <p className="muted">加载中…</p>
-      </main>
-    </div>
-  )
-}
 
 /** 路由切换时回到页面顶部，避免从设置页中部进入管理页仍停留在原滚动位置。 */
 function ScrollToTop() {
@@ -77,9 +66,10 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (!splashDone) return
     const stored = localStorage.getItem('showarchive-theme')
     applyTheme(stored === 'light' ? 'light' : 'dark')
-  }, [])
+  }, [splashDone])
 
   // 空闲时预取各页面资源：避免首次进入次级页面时闪一下加载态
   useEffect(() => {
@@ -143,27 +133,25 @@ export default function App() {
         {splashDone && <AnnualReviewReminder />}
         <ToastProvider>
           <DefaultCategoryMigrationGate />
-          <Suspense fallback={<Loading />}>
-            <Routes>
-              <Route element={<Layout />}>
-                <Route index element={<HomePage />} />
-                <Route path="shows" element={<ShowsPage />} />
-                <Route path="drafts" element={<DraftsPage />} />
-                <Route path="shows/:id" element={<ShowDetailPage />} />
-                <Route path="shows/:id/edit" element={<EditShowPage />} />
-                <Route path="new" element={<NewShowPage />} />
-                <Route path="stats" element={<StatsPage />} />
-                <Route path="settings" element={<SettingsPage />} />
-                <Route path="settings/data" element={<DataManagePage />} />
-                <Route path="settings/categories" element={<CategoryManagePage />} />
-                <Route path="settings/cities-venues" element={<CityVenueManagePage />} />
-                <Route path="settings/languages" element={<LanguageManagePage />} />
-                <Route path="settings/channels" element={<TicketChannelManagePage />} />
-                <Route path="settings/recycle-bin" element={<RecycleBinPage />} />
-                <Route path="review/:year" element={<AnnualReviewPage />} />
-              </Route>
-            </Routes>
-          </Suspense>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<></>} />
+              <Route path="shows" element={<ShowsPage />} />
+              <Route path="drafts" element={<DraftsPage />} />
+              <Route path="shows/:id" element={<ShowDetailPage />} />
+              <Route path="shows/:id/edit" element={<EditShowPage />} />
+              <Route path="new" element={<NewShowPage />} />
+              <Route path="stats" element={<StatsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="settings/data" element={<DataManagePage />} />
+              <Route path="settings/categories" element={<CategoryManagePage />} />
+              <Route path="settings/cities-venues" element={<CityVenueManagePage />} />
+              <Route path="settings/languages" element={<LanguageManagePage />} />
+              <Route path="settings/channels" element={<TicketChannelManagePage />} />
+              <Route path="settings/recycle-bin" element={<RecycleBinPage />} />
+              <Route path="review/:year" element={<AnnualReviewPage />} />
+            </Route>
+          </Routes>
         </ToastProvider>
       </BrowserRouter>
     </>
