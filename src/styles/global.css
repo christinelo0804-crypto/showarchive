@@ -14,6 +14,8 @@ html {
   /* 关闭 iOS 的文字自动放大：否则同一段文字在不同页面会被放大不同倍数，标题看起来字号不一致 */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* 允许普通横纵滚动，但禁止浏览器接管双指缩放；地图组件自行处理双指手势 */
+  touch-action: pan-x pan-y;
 }
 
 body {
@@ -26,6 +28,7 @@ body {
   /* 禁用 iOS 长按链接/图片时弹出的系统菜单，避免误触「在新标签页打开」 */
   -webkit-touch-callout: none;
   min-height: 100dvh;
+  touch-action: pan-x pan-y;
 }
 
 button {
@@ -214,12 +217,6 @@ a {
 
 .section-kicker + .section-title {
   margin-top: 0;
-}
-
-.glass-card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
 }
 
 .muted {
@@ -463,18 +460,6 @@ a {
   gap: 12px;
 }
 
-.poster-reveal {
-  width: 100%;
-  opacity: 0;
-  transform: translateY(14px);
-  transition: opacity 0.45s ease, transform 0.45s ease;
-}
-
-.poster-reveal-visible {
-  opacity: 1;
-  transform: none;
-}
-
 .wall-toggle {
   flex-shrink: 0;
   display: inline-flex;
@@ -654,7 +639,8 @@ a {
   display: grid;
   grid-template-columns: 60px 26px minmax(0, 1fr);
   align-items: start;
-  padding: 8px 0 20px;
+  /* 每场演出的照片区结束后再留出明显的呼吸空间，避免相邻词条连成一片 */
+  padding: 8px 0 36px;
   color: inherit;
   text-decoration: none;
 }
@@ -1747,7 +1733,6 @@ a {
 }
 
 .input,
-.select,
 .textarea {
   width: 100%;
   min-height: 46px;
@@ -1766,7 +1751,6 @@ a {
 }
 
 .input:focus,
-.select:focus,
 .textarea:focus {
   outline: none;
   border-color: var(--color-amber);
@@ -3134,36 +3118,6 @@ a {
   border-color: var(--color-amber-border);
 }
 
-/* ---------- 图表与明细 ---------- */
-
-.chart-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-4);
-}
-
-.chart-card {
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  background: transparent;
-  border: none;
-  border-radius: 0;
-}
-
-.chart-title {
-  margin: 0 0 var(--space-2);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-md);
-}
-
-.chart-title-sub {
-  margin-top: var(--space-5);
-}
-
-.detail-tabs {
-  margin-bottom: var(--space-4);
-}
-
 .note-sm {
   font-size: var(--fs-sm);
 }
@@ -3403,39 +3357,9 @@ td.pivot-lv {
   }
 }
 
-/* 页面切换的轻过渡：从半透明淡入（不改布局、不用 transform，避免影响固定元素） */
-@keyframes page-in {
-  from {
-    opacity: 0.55;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.page {
-  animation: page-in 0.16s ease-out;
-}
-
 /* 表单页：底部内边距让最后内容能滚到固定按钮上方，不被按钮遮住 */
 .app-main:has(.form-page) {
   padding-bottom: calc(var(--nav-capsule) + var(--nav-gap) + 24px + 76px);
-}
-
-.category-group {
-  margin-bottom: var(--space-4);
-}
-
-.category-group-name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  margin-bottom: var(--space-2);
-}
-
-.category-children {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 .category-chip {
@@ -3588,11 +3512,6 @@ td.pivot-lv {
   margin-bottom: 28px;
 }
 
-.prewrap {
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 .detail-prose {
   color: var(--color-text-1);
   font-size: var(--fs-base);
@@ -3654,16 +3573,6 @@ td.pivot-lv {
 @media (min-width: 768px) {
   .app-main {
     padding-top: 40px;
-  }
-}
-
-@media (min-width: 900px) {
-  .chart-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .chart-span {
-    grid-column: 1 / -1;
   }
 }
 
@@ -6517,17 +6426,6 @@ td.pivot-lv {
   }
 }
 
-@keyframes review-scale-in {
-  from {
-    opacity: 0;
-    transform: scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .review-slide.is-active .review-kicker {
     animation: review-fade-up 0.5s var(--review-ease) both;
@@ -6635,16 +6533,6 @@ td.pivot-lv {
   .review-slide.is-active .review-show-row {
     animation: review-fade-up 0.45s var(--review-ease) both;
     animation-delay: calc(var(--i, 0) * 45ms + 200ms);
-  }
-
-  .review-slide.is-active .review-lang-tile {
-    animation: review-scale-in 0.3s var(--review-ease) both;
-    animation-delay: calc(var(--i, 0) * 150ms + 180ms);
-  }
-
-  .review-slide.is-active .review-language-caption {
-    animation: review-fade-up 0.45s var(--review-ease) both;
-    animation-delay: 0.42s;
   }
 
   .review-slide.is-active .review-trio > div {
@@ -6811,8 +6699,8 @@ td.pivot-lv {
   }
 
   .review-slide.is-active .review-lang-tile {
-    animation: review-scale-in 0.34s var(--review-ease) both;
-    animation-delay: calc(var(--i, 0) * 180ms + 280ms);
+    animation: review-fade 0.42s ease both;
+    animation-delay: calc(var(--i, 0) * 140ms + 280ms);
   }
 
   .review-slide.is-active .review-language-caption {
