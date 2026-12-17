@@ -1,27 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import {
-  activeShows,
-  draftShows,
-  getDataOverview,
-  listCategories,
-  trashedShows
+  filterActiveShows,
+  filterDraftShows,
+  filterTrashedShows,
 } from '../db/repositories'
 import type { Show } from '../types'
 
-/** 启动预取用的查询登记表：键名与各页面 useCachedLiveQuery 的键保持一致。 */
-const PRELOAD = {
-  'shows:active': () => activeShows(),
-  'shows:drafts': () => draftShows(),
-  'shows:trashed': () => trashedShows(),
-  'shows:all': () => db.shows.toArray(),
-  'data:overview': () => getDataOverview()
-} as const
-
 /** 轻量关联表：启动时即可预取，保证详情页标题、分类、语言等首帧完整。 */
 const REFERENCE_PRELOAD = {
-  categories: () => db.categories.toArray(),
-  'categories:list': () => listCategories(),
   cities: () => db.cities.toArray(),
   venues: () => db.venues.toArray(),
   languages: () => db.languages.toArray(),
@@ -32,6 +19,7 @@ const REFERENCE_PRELOAD = {
 // 避免先闪一下「读取中…」再渲染内容；实时查询返回新结果后会自动覆盖。
 const cache = new Map<string, unknown>()
 const showById = new Map<string, Show>()
+let showPreloadStarted = false
 
 function rememberShows(value: unknown): void {
   if (!Array.isArray(value)) return
@@ -100,10 +88,45 @@ function runPreload(entries: Record<string, () => Promise<unknown>>): void {
 
 /** 轻量关联表预取：在启动页期间执行，不解析图片。 */
 export function preloadReferenceCache(): void {
+  if (!cache.has('categories') || !cache.has('categories:list')) {
+    void db.categories
+      .toArray()
+      .then((categories) => {
+        if (!cache.has('categories')) rememberResult('categories', categories)
+        if (!cache.has('categories:list')) rememberResult('categories:list', categories)
+      })
+      .catch(() => {
+        // 预取失败不影响正常使用
+      })
+  }
   runPreload(REFERENCE_PRELOAD)
 }
 
-/** 启动后空闲时预取：把各页面要用的数据先读进缓存，避免首次进入页面时闪一下「读取中…」。 */
+/**
+ * 启动后空闲时预取演出列表。
+ * 只读取一次数据库，再分别派生 active / drafts / trashed / all，
+ * 避免启动阶段连续扫描数据库并重复解码图片。
+ */
 export function preloadLiveCache(): void {
-  runPreload(PRELOAD)
+  if (showPreloadStarted) return
+  if (
+    cache.has('shows:active') &&
+    cache.has('shows:drafts') &&
+    cache.has('shows:trashed') &&
+    cache.has('shows:all')
+  ) {
+    return
+  }
+  showPreloadStarted = true
+  void db.shows
+    .toArray()
+    .then((all) => {
+      if (!cache.has('shows:all')) rememberResult('shows:all', all)
+      if (!cache.has('shows:active')) rememberResult('shows:active', filterActiveShows(all))
+      if (!cache.has('shows:drafts')) rememberResult('shows:drafts', filterDraftShows(all))
+      if (!cache.has('shows:trashed')) rememberResult('shows:trashed', filterTrashedShows(all))
+    })
+    .catch(() => {
+      showPreloadStarted = false
+    })
 }
