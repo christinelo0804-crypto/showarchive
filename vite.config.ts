@@ -1,10 +1,48 @@
 import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // GitHub Pages 项目页部署在子路径（https://<user>.github.io/<repo>/）；
 // 本地开发或根路径部署时保持 '/'
 const base = process.env.BASE_PATH || '/'
+
+/**
+ * 把主样式内联进 index.html，避免独立模式冷启动时等待外部 CSS 才首次绘制。
+ * 页面本身只有约 100 KB CSS，内联后与 HTML 一次返回，启动幕布可以立刻着色。
+ */
+function inlineAppCss(): Plugin {
+  return {
+    name: 'showarchive-inline-app-css',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (!ctx.bundle) return html
+        let next = html
+
+        for (const [fileName, output] of Object.entries(ctx.bundle)) {
+          if (output.type !== 'asset' || !fileName.endsWith('.css')) continue
+          const css =
+            typeof output.source === 'string'
+              ? output.source
+              : new TextDecoder().decode(output.source)
+          const escaped = fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          const linkPattern = new RegExp(`<link[^>]+href="[^"]*${escaped}"[^>]*>`)
+          if (!linkPattern.test(next)) continue
+
+          next = next.replace(
+            linkPattern,
+            `<style data-inlined="app-css">${css.replace(/<\/style/gi, '<\\/style')}</style>`
+          )
+          delete ctx.bundle[fileName]
+        }
+
+        return next
+      }
+    }
+  }
+}
 
 export default defineConfig({
   base,
@@ -39,6 +77,7 @@ export default defineConfig({
         navigateFallback: 'index.html'
       },
       devOptions: { enabled: false }
-    })
+    }),
+    inlineAppCss()
   ]
 })
