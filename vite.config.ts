@@ -35,6 +35,7 @@ function inlineAppCss(): Plugin {
             linkPattern,
             `<style data-inlined="app-css">${css.replace(/<\/style/gi, '<\\/style')}</style>`
           )
+          // cssCodeSplit 已关闭，异步 chunk 不会单独依赖该样式文件，可安全移除重复产物。
           delete ctx.bundle[fileName]
         }
 
@@ -49,6 +50,11 @@ export default defineConfig({
   // 构建时间戳：设置页底部显示，便于确认设备上运行的是哪一版
   define: {
     __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' '))
+  },
+  build: {
+    // 全站 CSS 只有一个入口；保留单文件产物供异步 chunk 依赖映射使用，
+    // 同时 HTML 内联一份以保证冷启动不等待样式请求。
+    cssCodeSplit: false
   },
   plugins: [
     react(),
