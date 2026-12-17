@@ -10,9 +10,15 @@ import {
   pickEvenlySpacedIndices,
   type AnnualReview,
   type ReviewKeepsake,
+  type ReviewLanguageStat,
   type ReviewNamedCount,
   type ReviewLookups
 } from '../lib/annualReview'
+import {
+  LANGUAGE_MOSAIC_BASE_WIDTH,
+  languageMosaicHeight,
+  layoutLanguageMosaic
+} from '../lib/languageMosaic'
 import { createReviewPosterBlob } from '../lib/reviewPoster'
 import { formatMoney, formatRatio } from '../lib/format'
 import { coverColors } from '../lib/posterCover'
@@ -105,7 +111,86 @@ function selectCoverGhostPosters(review: AnnualReview): AnnualReview['posterWall
     return titleA.localeCompare(titleB, 'zh-CN')
   })
 
-  return pickEvenlySpacedIndices(chronological.length).map((index) => chronological[index])
+  return pickEvenlySpacedIndices(chronological.length, 8).map((index) => chronological[index])
+}
+
+function ReviewLanguageWall({ languages }: { languages: ReviewLanguageStat[] }) {
+  const wallRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(LANGUAGE_MOSAIC_BASE_WIDTH)
+
+  useEffect(() => {
+    const wall = wallRef.current
+    if (!wall) return
+
+    const updateWidth = () => {
+      const next = Math.min(wall.clientWidth || LANGUAGE_MOSAIC_BASE_WIDTH, LANGUAGE_MOSAIC_BASE_WIDTH)
+      setWidth((prev) => (prev === next ? prev : next))
+    }
+
+    updateWidth()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateWidth)
+      return () => window.removeEventListener('resize', updateWidth)
+    }
+
+    const observer = new ResizeObserver(updateWidth)
+    observer.observe(wall)
+    return () => observer.disconnect()
+  }, [])
+
+  const tiles = useMemo(() => layoutLanguageMosaic(languages, width), [languages, width])
+  const wallHeight = languageMosaicHeight(width)
+  const summary = languages.map((language) => `${language.name} ${language.pct}%`).join('，')
+
+  return (
+    <>
+      <div
+        className="review-language-wall"
+        ref={wallRef}
+        style={{ height: wallHeight }}
+        role="img"
+        aria-label={`${languages.length} 种语言占比：${summary}`}
+      >
+        {tiles.map((tile) => (
+          <div
+            key={tile.name}
+            className={`review-lang-tile${tile.narrow ? ' is-narrow' : ''}${tile.tight ? ' is-tight' : ''}`}
+            style={
+              {
+                left: tile.left,
+                top: tile.top,
+                width: tile.width,
+                height: tile.height,
+                padding: tile.pad,
+                '--name-size': `${tile.nameSize}px`,
+                '--meta-size': `${tile.metaSize}px`,
+                '--line-alpha': tile.lineAlpha,
+                '--fill-alpha': tile.fillAlpha,
+                '--i': tile.index
+              } as CSSProperties
+            }
+          >
+            <span className="review-lang-name" title={tile.name}>
+              {tile.lines.map((line, index) =>
+                index === 0 ? (
+                  <span key={index}>{line}</span>
+                ) : (
+                  <span className="review-lang-paren" key={index}>
+                    {line}
+                  </span>
+                )
+              )}
+            </span>
+            <span className="review-lang-meta">
+              <b>{tile.count} 场</b>
+              <span className="review-lang-pct">{tile.pct}%</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="review-language-caption">矩形面积代表该语言的场次占比。</p>
+    </>
+  )
 }
 
 interface SlideDef {
@@ -204,58 +289,130 @@ function ReviewFilmRow({
   )
 }
 
-/** 每个幕布图标 = 一场演出；底部中间微微拉开，缝里一点暖光 */
-function CurtainIcon({ status, index }: { status: Show['status']; index: number }) {
+function StarIcon() {
   return (
-    <svg
-      className={`review-curtain ${status}`}
-      viewBox="0 0 32 32"
-      aria-hidden="true"
-      style={{ '--i': index } as CSSProperties}
-    >
-      <rect className="valance" x="2" y="4" width="28" height="3.6" rx="1.8" />
-      <path className="drape" d="M3.5 7.6 H15.6 V13.2 C15.6 19.2 14 24 11.5 28.5 H3.5 Z" />
-      <path className="drape" d="M28.5 7.6 H16.4 V13.2 C16.4 19.2 18 24 20.5 28.5 H28.5 Z" />
-      <path className="fold" d="M7.3 10 C7.1 15 6.7 21 5.8 26" />
-      <path className="fold" d="M24.7 10 C24.9 15 25.3 21 26.2 26" />
-      <circle className="glow" cx="16" cy="24.6" r="1.35" />
+    <svg className="review-star" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2.7l2.85 5.77 6.37.93-4.61 4.49 1.09 6.34L12 17.24l-5.7 3-1.09-6.34L.6 9.4l6.37-.93L12 2.7z" />
     </svg>
   )
 }
 
-/** 仅用于花费屏的大字金额：进入该屏时从 0 滚到实际金额 */
-function CountUpMoney({ value, active }: { value: number; active: boolean }) {
-  const [display, setDisplay] = useState(0)
-  useEffect(() => {
-    if (!active) {
-      setDisplay(0)
-      return
+function RatingCards({
+  items,
+  categoryNameOf,
+  rose = false
+}: {
+  items: Array<{ show: Show; score: number }>
+  categoryNameOf: (show: Show) => string
+  rose?: boolean
+}) {
+  const rows = [items.slice(0, 3), items.slice(3, 5)].filter((row) => row.length > 0)
+  return (
+    <div className={`review-rating-grid${rose ? ' is-bottom' : ''}`}>
+      {rows.map((row, rowIndex) => (
+        <div className="review-rating-row" key={rowIndex}>
+          {row.map(({ show, score }, index) => (
+            <div
+              className="review-rating-card"
+              key={show.id}
+              style={{ '--i': rowIndex * 3 + index } as CSSProperties}
+            >
+              <ReviewPoster show={show} kind="fill" categoryName={categoryNameOf(show)} />
+              <span className="review-rating-score">
+                <StarIcon />
+                <span>{score.toFixed(1)}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** 每个灯图标 = 一场演出 */
+function StageLamp({ status, index }: { status: Show['status']; index: number }) {
+  return (
+    <span
+      className={`review-lamp ${status}`}
+      style={{ '--i': index } as CSSProperties}
+      aria-hidden="true"
+    />
+  )
+}
+
+const MONEY_ROLL_STEPS = 9
+const MONEY_SLOT_HEIGHT = 56
+const MONEY_ROLL_BASE_DURATION = 1.4
+const MONEY_ROLL_STAGGER = 0.24
+const MONEY_ROLL_STAGGER_SPAN = 1.44
+
+/** 花费屏的大字金额：逐位从下向上滚入最终金额，整数与两位小数同步滚动 */
+function RollingMoney({ value, active }: { value: number; active: boolean }) {
+  const formatted = value.toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })
+  const digitCount = formatted.replace(/\D/g, '').length
+  const rollDistance = -(MONEY_ROLL_STEPS * MONEY_SLOT_HEIGHT)
+  const staggerStep = Math.min(
+    MONEY_ROLL_STAGGER,
+    MONEY_ROLL_STAGGER_SPAN / Math.max(1, digitCount - 1)
+  )
+  const placeFromRight = new Map<number, number>()
+  let place = 0
+  for (let i = formatted.length - 1; i >= 0; i -= 1) {
+    if (/\d/.test(formatted[i])) {
+      placeFromRight.set(i, place)
+      place += 1
     }
-    const reduced =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced) {
-      setDisplay(value)
-      return
-    }
-    let raf = 0
-    const duration = 1400
-    const start = performance.now()
-    setDisplay(0)
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration)
-      if (t >= 1) {
-        setDisplay(value)
-        return
-      }
-      const eased = 1 - Math.pow(1 - t, 3)
-      setDisplay(Math.round(value * eased))
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [active, value])
-  return <>{formatMoney(Number.isInteger(display) ? display : Number(display.toFixed(2)))}</>
+  }
+
+  return (
+    <span
+      className={`review-money${active ? ' is-active' : ''}${digitCount >= 8 ? ' is-compact' : ''}`}
+    >
+      <span className="review-money-sr">¥{formatted}</span>
+      <span className="review-money-symbol" aria-hidden="true">
+        ¥
+      </span>
+      {[...formatted].map((char, index) => {
+        if (!/\d/.test(char)) {
+          return (
+            <span className="review-money-sep" aria-hidden="true" key={index}>
+              {char}
+            </span>
+          )
+        }
+
+        const target = Number(char)
+        const digits = Array.from(
+          { length: MONEY_ROLL_STEPS + 1 },
+          (_, step) => (target + 1 + step) % 10
+        )
+        const duration =
+          MONEY_ROLL_BASE_DURATION + (placeFromRight.get(index) ?? 0) * staggerStep
+
+        return (
+          <span className="review-money-digit" aria-hidden="true" key={index}>
+            <span
+              className="review-money-strip"
+              style={
+                {
+                  '--roll-distance': `${rollDistance}px`,
+                  '--roll-duration': `${duration.toFixed(2)}s`
+                } as CSSProperties
+              }
+            >
+              {digits.map((digit, step) => (
+                <span key={step}>{digit}</span>
+              ))}
+            </span>
+          </span>
+        )
+      })}
+    </span>
+  )
 }
 
 export default function AnnualReviewPage() {
@@ -398,9 +555,9 @@ export default function AnnualReviewPage() {
         <>
           <p className="review-kicker">The First</p>
           <h2 className="review-edge-headline">
-            {review.year} 观演之旅的开场，
+            {review.year}的观演之旅，
             <br />
-            是<span className="hl">《{first.title}》</span>。
+            从<span className="hl">《{first.title}》</span>开始。
           </h2>
           <div className="review-edge-card">
             <ReviewPoster show={first} kind="lg" categoryName={categoryNameOf(first)} />
@@ -420,28 +577,28 @@ export default function AnnualReviewPage() {
     const compare = !review.hasEarlierHistory
       ? '这是你的第一份年度档案。'
       : delta > 0
-        ? `比 ${review.year - 1} 年多 ${delta} 场。`
+        ? `观演场次比 ${review.year - 1} 年多 ${delta} 场。`
         : delta < 0
-          ? `比 ${review.year - 1} 年少了 ${-delta} 场。`
-          : `和 ${review.year - 1} 年一样多。`
-    const curtainCols = review.total <= 18 ? 9 : review.total <= 40 ? 10 : 12
+          ? `观演场次比 ${review.year - 1} 年少 ${-delta} 场。`
+          : `观演场次和 ${review.year - 1} 年一样多。`
+    const lampCols = review.total <= 18 ? 9 : review.total <= 40 ? 10 : 12
     slides.push({
       id: 'overview',
       content: (
         <>
           <p className="review-kicker">Overview</p>
           <h2 className="review-lead">
-            幕布为你
+            舞台灯光
             <br />
-            拉开了 <span className="num">{review.total}</span> 次。
+            为你亮起了 <span className="num">{review.total}</span> 次。
           </h2>
           <p className="review-subcopy">{compare}</p>
           <div
-            className="review-curtain-grid"
-            style={{ gridTemplateColumns: `repeat(${curtainCols}, 1fr)` }}
+            className="review-lamp-grid"
+            style={{ gridTemplateColumns: `repeat(${lampCols}, 1fr)` }}
           >
             {review.shows.map((s, i) => (
-              <CurtainIcon key={s.id} status={s.status} index={i} />
+              <StageLamp key={s.id} status={s.status} index={i} />
             ))}
           </div>
           <div className="review-status-row">
@@ -478,9 +635,9 @@ export default function AnnualReviewPage() {
         <>
           <p className="review-kicker">Cities</p>
           <h2 className="review-lead">
-            你的掌声，
+            你的足迹，
             <br />
-            落在 <span className="num">{review.cityCount}</span> 座城市。
+            走过 <span className="num">{review.cityCount}</span> 座城市。
           </h2>
           <div
             className="review-city-map"
@@ -559,37 +716,34 @@ export default function AnnualReviewPage() {
               </div>
             ))}
           </div>
-          <p className="review-subcopy">
-            {review.newCities.length > 0 && (
-              <>
-                今年第一次在这里看演出：
-                <b>
-                  {newCityNames.join('、')}
-                  {review.newCities.length > 3 ? ` 等 ${review.newCities.length} 座` : ''}
-                </b>
-                。
-                <br />
-              </>
-            )}
-            有些城市，因为一场演出，成了这段观演旅程的新坐标。
-          </p>
+          {review.newCities.length > 0 && (
+            <p className="review-subcopy">
+              今年第一次在这里看演出：
+              <b>
+                {newCityNames.join('、')}
+                {review.newCities.length > 3 ? ` 等 ${review.newCities.length} 座` : ''}
+              </b>
+              。
+            </p>
+          )}
         </>
       )
     })
 
     if (review.topVenue) {
       const venueMax = review.topVenue.count || 1
+      const newVenueNames = review.newVenues.slice(0, 3)
       slides.push({
         id: 'venues',
         content: (
           <>
             <p className="review-kicker">Your Stages</p>
             <h2 className="review-lead">
-              最常去的地方，
+              你的掌声，
               <br />
-              是<span className="hl">{review.topVenue.name}</span>。
+              落在 <span className="num">{review.venueCount}</span> 个场馆。
             </h2>
-            <p className="review-subcopy gap-bottom">熟悉的路，慢慢走成了仪式。场馆TOP 5：</p>
+            <p className="review-subcopy gap-bottom">熟悉的路，慢慢走成了仪式。场馆TOP 8：</p>
             <div className="review-rank-list">
               {review.venues.map((v, i) => (
                 <div
@@ -606,6 +760,16 @@ export default function AnnualReviewPage() {
                 </div>
               ))}
             </div>
+            {review.newVenues.length > 0 && (
+              <p className="review-subcopy gap-top">
+                今年第一次在这里看演出：
+                <b>
+                  {newVenueNames.join('、')}
+                  {review.newVenues.length > 3 ? ` 等 ${review.newVenues.length} 个` : ''}
+                </b>
+                。
+              </p>
+            )}
           </>
         )
       })
@@ -637,9 +801,9 @@ export default function AnnualReviewPage() {
           <>
             <p className="review-kicker">What You Watched</p>
             <h2 className="review-lead">
-              最关注的类别，
+              最多的关注，
               <br />
-              是<span className="hl">{review.topCategory.name}</span>。
+              给了<span className="hl">{review.topCategory.name}</span>。
             </h2>
             <div className="review-cat-layout">
               <div className="review-donut-wrap">
@@ -663,9 +827,6 @@ export default function AnnualReviewPage() {
                   ))}
                 </div>
               </div>
-              <p className="review-subcopy">
-                这一年，{review.topCategory.name} 是你最常翻到的那一页。
-              </p>
             </div>
           </>
         )
@@ -685,25 +846,7 @@ export default function AnnualReviewPage() {
               <br />
               相同的热爱。
             </h2>
-            <div className={`review-lang-bars${review.languages.length > 8 ? ' compact' : ''}`}>
-              {review.languages.map((l, i) => (
-                <div
-                  className="review-lang-row"
-                  key={l.name}
-                  style={{ '--i': i } as CSSProperties}
-                >
-                  <span className="name" title={l.name}>
-                    {l.name}
-                  </span>
-                  <span className="bar">
-                    <i style={{ width: `${l.pct}%` }} />
-                  </span>
-                  <span className="val">
-                    {l.count} 场<span>{l.pct}%</span>
-                  </span>
-                </div>
-              ))}
-            </div>
+            <ReviewLanguageWall languages={review.languages} />
           </>
         )
       })
@@ -862,7 +1005,6 @@ export default function AnnualReviewPage() {
 
     if (review.rating) {
       const { rating } = review
-      const topScore = rating.top[0]?.score
       slides.push({
         id: 'rating',
         content: (
@@ -876,19 +1018,23 @@ export default function AnnualReviewPage() {
             <p className="review-subcopy gap-bottom">
               平均 {rating.avg.toFixed(1)} 分 · {rating.fullCount} 次满分。评分TOP 5：
             </p>
-            <div className="review-show-rows">
-              {rating.top.map(({ show, score }, i) => (
-                <div
-                  className={`review-show-row${score === topScore ? ' best' : ''}`}
-                  key={show.id}
-                  style={{ '--i': i } as CSSProperties}
-                >
-                  <ReviewPoster show={show} kind="xs" categoryName={categoryNameOf(show)} />
-                  <span className="title">《{show.title}》</span>
-                  <span className="score">{score.toFixed(1)}</span>
-                </div>
-              ))}
-            </div>
+            <RatingCards items={rating.top} categoryNameOf={categoryNameOf} />
+          </>
+        )
+      })
+
+      slides.push({
+        id: 'rating-bottom',
+        content: (
+          <>
+            <p className="review-kicker">Off Notes</p>
+            <h2 className="review-lead">
+              偶尔
+              <br />
+              也遇到一些小意外。
+            </h2>
+            <p className="review-subcopy gap-bottom">评分BOTTOM 5：</p>
+            <RatingCards items={rating.bottom} categoryNameOf={categoryNameOf} rose />
           </>
         )
       })
@@ -910,7 +1056,7 @@ export default function AnnualReviewPage() {
               你付出了
               <br />
               <span className="num">
-                <CountUpMoney value={spend.totalPaid} active={active === spendIndex} />
+                <RollingMoney value={spend.totalPaid} active={active === spendIndex} />
               </span>
               。
             </h2>
@@ -997,9 +1143,9 @@ export default function AnnualReviewPage() {
           <>
             <p className="review-kicker">The Last</p>
             <h2 className="review-edge-headline">
-              在<span className="hl">《{last.title}》</span>落幕之后，
+              {review.year}的观演之旅，
               <br />
-              {review.year} 的观演旅程才算收官。
+              到<span className="hl">《{last.title}》</span>结束。
             </h2>
             <div className="review-edge-card">
               <ReviewPoster show={last} kind="lg" categoryName={categoryNameOf(last)} />

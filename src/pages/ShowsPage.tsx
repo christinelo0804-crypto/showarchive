@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { db } from '../db/db'
 import { activeShows, draftShows } from '../db/repositories'
 import { Button, EmptyState, PageHeader } from '../components/ui'
-import { Timeline } from '../components/Timeline'
+import { ShowAlbum } from '../components/ShowAlbum'
 import { PosterThumb } from '../components/PosterThumb'
 import { useCachedLiveQuery } from '../lib/liveCache'
 import { persistBrowseState, previousRoutePathname, readBrowseState } from '../lib/scrollRestore'
@@ -16,7 +16,14 @@ import type { MapCity } from '../lib/mapGeo'
 import { CityMap, DOT_TIERS } from '../components/CityMap'
 import type { Category, Show, Venue } from '../types'
 
-type ViewMode = 'list' | 'calendar' | 'timeline' | 'map'
+type ViewMode = 'list' | 'calendar' | 'album' | 'map'
+
+/** 兼容旧会话里保存的 timeline 视图值 */
+function normalizeViewMode(value: unknown): ViewMode {
+  if (value === 'timeline' || value === 'album') return 'album'
+  if (value === 'calendar' || value === 'map') return value
+  return 'list'
+}
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 const MONTH_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
@@ -142,7 +149,7 @@ export default function ShowsPage() {
   const record = candidates[0] ?? null
   const shouldRestore = !fromForm && record != null
   const cached = shouldRestore ? record : null
-  const [view, setView] = useState<ViewMode>(cached?.view ?? 'list')
+  const [view, setView] = useState<ViewMode>(() => normalizeViewMode(cached?.view))
   const [query, setQuery] = useState(cached?.query ?? '')
   const [statuses, setStatuses] = useState<string[]>(cached?.statuses ?? [])
   const [cat1Ids, setCat1Ids] = useState<string[]>(cached?.cat1Ids ?? [])
@@ -890,10 +897,10 @@ export default function ShowsPage() {
             </button>
             <button
               type="button"
-              className={view === 'timeline' ? 'seg-active' : ''}
-              onClick={() => setView('timeline')}
+              className={view === 'album' ? 'seg-active' : ''}
+              onClick={() => setView('album')}
             >
-              时间线
+              相册
             </button>
             <button
               type="button"
@@ -1206,7 +1213,7 @@ export default function ShowsPage() {
           <EmptyState title="没有符合条件的记录" hint="换个关键词，或先新增一条记录。" />
         )
       ) : (
-        <Timeline
+        <ShowAlbum
           shows={filtered}
           categories={categories ?? []}
           cities={cities ?? []}
