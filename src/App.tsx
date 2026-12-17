@@ -10,7 +10,7 @@ import AnnualReviewReminder from './components/AnnualReviewReminder'
 import { seedIfEmpty } from './db/seed'
 import { applyTheme } from './lib/theme'
 import { recordPathname } from './lib/scrollRestore'
-import { preloadLiveCache } from './lib/liveCache'
+import { preloadLiveCache, preloadReferenceCache } from './lib/liveCache'
 
 const routerBasename =
   import.meta.env.BASE_URL === '/' ? '/' : import.meta.env.BASE_URL.replace(/\/+$/, '')
@@ -65,7 +65,15 @@ export default function App() {
   const [splashDone, setSplashDone] = useState(false)
 
   useEffect(() => {
-    void seedIfEmpty()
+    let cancelled = false
+    // 等默认数据补齐后，在启动页期间预取分类、城市、场馆等轻量表；
+    // 详情页首帧即可显示完整名称。
+    void seedIfEmpty().then(() => {
+      if (!cancelled) preloadReferenceCache()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {

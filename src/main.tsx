@@ -12,6 +12,9 @@ import './styles/tokens.css'
 import './styles/global.css'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
+import { installViewportGuards } from './lib/viewport'
+
+installViewportGuards()
 
 // Service Worker 注册失败（如不支持离线缓存的环境）不应阻塞应用启动。
 try {
