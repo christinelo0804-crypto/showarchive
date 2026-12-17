@@ -1,25 +1,24 @@
+import { liveQuery } from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useReducer, useRef } from 'react'
 import { db } from '../db/db'
 import {
   filterActiveShows,
   filterDraftShows,
-  filterTrashedShows,
+  filterTrashedShows
 } from '../db/repositories'
 import type { Show } from '../types'
 
-/** 轻量关联表：启动时即可预取，保证详情页标题、分类、语言等首帧完整。 */
-const REFERENCE_PRELOAD = {
-  cities: () => db.cities.toArray(),
-  venues: () => db.venues.toArray(),
-  languages: () => db.languages.toArray(),
-  'ticket-channels': () => db.ticketChannels.toArray()
-} as const
+const SHOW_KEYS = new Set(['shows:active', 'shows:drafts', 'shows:trashed', 'shows:all'])
 
-// 模块级结果缓存：页面重新挂载（例如从详情页返回）时首帧即可拿到上次的数据，
-// 避免先闪一下「读取中…」再渲染内容；实时查询返回新结果后会自动覆盖。
+// 模块级结果缓存：页面重新挂载时首帧即可读取。
 const cache = new Map<string, unknown>()
 const showById = new Map<string, Show>()
-let showPreloadStarted = false
+const subscribers = new Map<string, Set<() => void>>()
+const activeSubscriptions = new Set<string>()
+
+let showSubscriptionStarted = false
+let categorySubscriptionStarted = false
 
 function rememberShows(value: unknown): void {
   if (!Array.isArray(value)) return
@@ -36,21 +35,96 @@ function rememberShows(value: unknown): void {
   }
 }
 
-function rememberResult(key: string, result: unknown): void {
-  cache.set(key, result)
-  if (key.startsWith('shows:')) rememberShows(result)
+function setCached(key: string, value: unknown): void {
+  cache.set(key, value)
+  if (key.startsWith('shows:')) rememberShows(value)
+  for (const notify of subscribers.get(key) ?? []) notify()
 }
 
 export function rememberShow(show: Show): void {
   showById.set(show.id, show)
 }
 
-export function useCachedLiveQuery<T>(key: string, querier: () => Promise<T>): T | undefined {
-  const result = useLiveQuery(querier, [])
-  if (result !== undefined) {
-    rememberResult(key, result)
-    return result
+/**
+ * 演出表的四个视图共用同一条实时查询：
+ * 数据库变化时只扫描一次，再派生 active / drafts / trashed / all。
+ */
+function ensureShowSubscription(): void {
+  if (showSubscriptionStarted) return
+  showSubscriptionStarted = true
+  liveQuery(() => db.shows.toArray()).subscribe({
+    next(all) {
+      setCached('shows:all', all)
+      setCached('shows:active', filterActiveShows(all))
+      setCached('shows:drafts', filterDraftShows(all))
+      setCached('shows:trashed', filterTrashedShows(all))
+    },
+    error() {
+      showSubscriptionStarted = false
+    }
+  })
+}
+
+/** 分类及其管理页列表共用同一条实时查询。 */
+function ensureCategorySubscription(): void {
+  if (categorySubscriptionStarted) return
+  categorySubscriptionStarted = true
+  liveQuery(() => db.categories.toArray()).subscribe({
+    next(categories) {
+      setCached('categories', categories)
+      setCached('categories:list', categories)
+    },
+    error() {
+      categorySubscriptionStarted = false
+    }
+  })
+}
+
+function ensureLiveSubscription(key: string, querier: () => Promise<unknown>): void {
+  if (SHOW_KEYS.has(key)) {
+    ensureShowSubscription()
+    return
   }
+  if (key === 'categories' || key === 'categories:list') {
+    ensureCategorySubscription()
+    return
+  }
+  if (activeSubscriptions.has(key)) return
+
+  activeSubscriptions.add(key)
+  liveQuery(querier).subscribe({
+    next(result) {
+      setCached(key, result)
+    },
+    error() {
+      activeSubscriptions.delete(key)
+    }
+  })
+}
+
+/**
+ * 读取共享实时查询。
+ * 首次进入页面时启动一次订阅，之后切页只读取缓存并监听结果变化，不重复查询数据库。
+ */
+export function useCachedLiveQuery<T>(key: string, querier: () => Promise<T>): T | undefined {
+  const [, forceRender] = useReducer((count: number) => count + 1, 0)
+  const querierRef = useRef(querier)
+  querierRef.current = querier
+
+  useEffect(() => {
+    let listeners = subscribers.get(key)
+    if (!listeners) {
+      listeners = new Set()
+      subscribers.set(key, listeners)
+    }
+    listeners.add(forceRender)
+    ensureLiveSubscription(key, () => querierRef.current())
+    return () => {
+      listeners?.delete(forceRender)
+      if (listeners && listeners.size === 0) subscribers.delete(key)
+    }
+  }, [key])
+
   return cache.get(key) as T | undefined
 }
 
@@ -74,59 +148,16 @@ export function useCachedShow(id?: string): Show | null | undefined {
   return showById.get(id)
 }
 
-function runPreload(entries: Record<string, () => Promise<unknown>>): void {
-  for (const [key, querier] of Object.entries(entries)) {
-    void querier()
-      .then((result) => {
-        if (!cache.has(key)) rememberResult(key, result)
-      })
-      .catch(() => {
-        // 预取失败不影响正常使用
-      })
-  }
-}
-
-/** 轻量关联表预取：在启动页期间执行，不解析图片。 */
+/** 轻量关联表在启动页期间建立共享订阅，后续页面直接复用。 */
 export function preloadReferenceCache(): void {
-  if (!cache.has('categories') || !cache.has('categories:list')) {
-    void db.categories
-      .toArray()
-      .then((categories) => {
-        if (!cache.has('categories')) rememberResult('categories', categories)
-        if (!cache.has('categories:list')) rememberResult('categories:list', categories)
-      })
-      .catch(() => {
-        // 预取失败不影响正常使用
-      })
-  }
-  runPreload(REFERENCE_PRELOAD)
+  ensureCategorySubscription()
+  ensureLiveSubscription('cities', () => db.cities.toArray())
+  ensureLiveSubscription('venues', () => db.venues.toArray())
+  ensureLiveSubscription('languages', () => db.languages.toArray())
+  ensureLiveSubscription('ticket-channels', () => db.ticketChannels.toArray())
 }
 
-/**
- * 启动后空闲时预取演出列表。
- * 只读取一次数据库，再分别派生 active / drafts / trashed / all，
- * 避免启动阶段连续扫描数据库并重复解码图片。
- */
+/** 启动后只建立一个演出表实时订阅，避免每个页面挂载时重复扫描。 */
 export function preloadLiveCache(): void {
-  if (showPreloadStarted) return
-  if (
-    cache.has('shows:active') &&
-    cache.has('shows:drafts') &&
-    cache.has('shows:trashed') &&
-    cache.has('shows:all')
-  ) {
-    return
-  }
-  showPreloadStarted = true
-  void db.shows
-    .toArray()
-    .then((all) => {
-      if (!cache.has('shows:all')) rememberResult('shows:all', all)
-      if (!cache.has('shows:active')) rememberResult('shows:active', filterActiveShows(all))
-      if (!cache.has('shows:drafts')) rememberResult('shows:drafts', filterDraftShows(all))
-      if (!cache.has('shows:trashed')) rememberResult('shows:trashed', filterTrashedShows(all))
-    })
-    .catch(() => {
-      showPreloadStarted = false
-    })
+  ensureShowSubscription()
 }
