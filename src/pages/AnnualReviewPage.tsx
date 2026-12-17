@@ -22,7 +22,7 @@ import {
 import { createReviewPosterBlob } from '../lib/reviewPoster'
 import { formatMoney, formatRatio } from '../lib/format'
 import { coverColors } from '../lib/posterCover'
-import { DOT_BASE_SIZE, DOT_TIERS, dotTierOf } from '../components/CityMap'
+import { DOT_BASE_SIZE, DOT_TIERS, dotTierOf } from '../lib/cityMapDots'
 import { ImagePreview } from '../components/ImagePreview'
 import { PosterThumb } from '../components/PosterThumb'
 import { MAP_DEFAULT_VIEW, cityMapPoint, matchMapCity } from '../lib/mapGeo'

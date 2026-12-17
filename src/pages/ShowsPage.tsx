@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { db } from '../db/db'
 import { activeShows, draftShows } from '../db/repositories'
@@ -13,8 +13,13 @@ import { formatDateWithYear, formatMoney } from '../lib/format'
 import { PRICE_BUCKETS } from '../lib/stats'
 import { MAP_CITY_COUNT, matchMapCity } from '../lib/mapGeo'
 import type { MapCity } from '../lib/mapGeo'
-import { CityMap, DOT_TIERS } from '../components/CityMap'
+import { DOT_BASE_SIZE, DOT_TIERS } from '../lib/cityMapDots'
 import type { Category, Show, Venue } from '../types'
+
+// 地图底图数据体积较大，只在真正切换到地图视图时加载。
+const CityMap = lazy(() =>
+  import('../components/CityMap').then((module) => ({ default: module.CityMap }))
+)
 
 type ViewMode = 'list' | 'calendar' | 'album' | 'map'
 
@@ -1154,18 +1159,26 @@ export default function ShowsPage() {
             )
           ) : (
             <>
-              <CityMap
-                points={mapData.cities.map((entry) => ({ city: entry.city, count: entry.count }))}
-                onSelect={(city) => setMapCityName(city.name)}
-              />
+              <Suspense
+                fallback={
+                  <div className="city-map city-map-loading" aria-label="地图加载中">
+                    <p className="muted">地图加载中…</p>
+                  </div>
+                }
+              >
+                <CityMap
+                  points={mapData.cities.map((entry) => ({ city: entry.city, count: entry.count }))}
+                  onSelect={(city) => setMapCityName(city.name)}
+                />
+              </Suspense>
               <div className="map-legend">
                 {DOT_TIERS.map((tier) => (
                   <span key={tier.label}>
                     <i
                       className={`city-dot-visual${tier.glow ? ' city-dot-strong' : ''}`}
                       style={{
-                        width: `${14 * tier.scale}px`,
-                        height: `${14 * tier.scale}px`,
+                        width: `${DOT_BASE_SIZE * tier.scale}px`,
+                        height: `${DOT_BASE_SIZE * tier.scale}px`,
                         opacity: tier.opacity
                       }}
                     />
