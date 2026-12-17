@@ -21,7 +21,10 @@ export type StoredShow = Omit<Show, 'poster' | 'ticketImage' | 'seatViewImage' |
   noteImages?: StoredImageAsset[]
 }
 
-function decodeImage(stored?: StoredImageAsset | ImageAsset): ImageAsset | undefined {
+function decodeImage(
+  stored: StoredImageAsset | ImageAsset | undefined,
+  cacheKey: string
+): ImageAsset | undefined {
   if (!stored) return undefined
   const contentType = stored.contentType
   const thumbnail =
@@ -36,18 +39,26 @@ function decodeImage(stored?: StoredImageAsset | ImageAsset): ImageAsset | undef
       : stored.display
         ? new Blob([stored.display], { type: contentType })
         : undefined
-  return { thumbnail, display, contentType, width: stored.width, height: stored.height }
+  return {
+    thumbnail,
+    display,
+    contentType,
+    width: stored.width,
+    height: stored.height,
+    cacheKey
+  }
 }
 
 /** 读取数据库后调用（同步）：ArrayBuffer → Blob，兼容旧版直接存 Blob 的数据。 */
 export function decodeShow(stored: StoredShow | Show): Show {
+  const version = `${stored.id}:${stored.updatedAt}`
   return {
     ...stored,
-    poster: decodeImage(stored.poster),
-    ticketImage: decodeImage(stored.ticketImage),
-    seatViewImage: decodeImage(stored.seatViewImage),
+    poster: decodeImage(stored.poster, `${version}:poster`),
+    ticketImage: decodeImage(stored.ticketImage, `${version}:ticket`),
+    seatViewImage: decodeImage(stored.seatViewImage, `${version}:seat`),
     noteImages: (stored.noteImages ?? [])
-      .map((a) => decodeImage(a))
+      .map((a, index) => decodeImage(a, `${version}:note:${index}`))
       .filter((a): a is ImageAsset => a != null)
   }
 }
