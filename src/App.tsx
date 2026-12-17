@@ -30,6 +30,27 @@ const TicketChannelManagePage = lazy(() => import('./pages/TicketChannelManagePa
 const RecycleBinPage = lazy(() => import('./pages/RecycleBinPage'))
 const AnnualReviewPage = lazy(() => import('./pages/AnnualReviewPage'))
 
+// 底部导航会直接用到的页面最先预取；其余页面和重型地图随后依次加载。
+const PRIMARY_PREFETCH: Array<() => Promise<unknown>> = [
+  () => import('./pages/ShowsPage'),
+  () => import('./pages/NewShowPage'),
+  () => import('./pages/StatsPage'),
+  () => import('./pages/SettingsPage')
+]
+
+const SECONDARY_PREFETCH: Array<() => Promise<unknown>> = [
+  () => import('./components/CityMap'),
+  () => import('./pages/ShowDetailPage'),
+  () => import('./pages/EditShowPage'),
+  () => import('./pages/DraftsPage'),
+  () => import('./pages/RecycleBinPage'),
+  () => import('./pages/DataManagePage'),
+  () => import('./pages/CategoryManagePage'),
+  () => import('./pages/CityVenueManagePage'),
+  () => import('./pages/LanguageManagePage'),
+  () => import('./pages/TicketChannelManagePage')
+]
+
 /** 路由切换时回到页面顶部，避免从设置页中部进入管理页仍停留在原滚动位置。 */
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -66,37 +87,57 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!splashDone) return
     const stored = localStorage.getItem('showarchive-theme')
     applyTheme(stored === 'light' ? 'light' : 'dark')
-  }, [splashDone])
+  }, [])
 
-  // 空闲时预取各页面资源：避免首次进入次级页面时闪一下加载态
+  // 启动页期间按优先级逐个预取：先保证底部导航首次切换不等待，
+  // 每次解析后主动让出主线程，避免同时解析多个大包造成卡顿。
   useEffect(() => {
-    const prefetch = () => {
-      void import('./pages/ShowsPage')
-      void import('./pages/StatsPage')
-      void import('./pages/SettingsPage')
-      void import('./pages/DraftsPage')
-      void import('./pages/RecycleBinPage')
-      void import('./pages/DataManagePage')
-      void import('./pages/CategoryManagePage')
-      void import('./pages/CityVenueManagePage')
-      void import('./pages/LanguageManagePage')
-      void import('./pages/TicketChannelManagePage')
-      void import('./pages/ShowDetailPage')
-      void import('./pages/NewShowPage')
-      void import('./pages/EditShowPage')
-      // 同时预取这些页面要用的数据，首次进入也能直接渲染
-      preloadLiveCache()
-    }
-    const idle = (
-      window as unknown as {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+    let cancelled = false
+    const timers = new Set<number>()
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const timer = window.setTimeout(() => {
+          timers.delete(timer)
+          resolve()
+        }, ms)
+        timers.add(timer)
+      })
+
+    const run = async () => {
+      await wait(250)
+      for (const load of PRIMARY_PREFETCH) {
+        if (cancelled) return
+        try {
+          await load()
+        } catch {
+          // 单个页面预取失败不影响启动
+        }
+        if (cancelled) return
+        await wait(40)
       }
-    ).requestIdleCallback
-    if (idle) idle(prefetch, { timeout: 2500 })
-    else window.setTimeout(prefetch, 1800)
+
+      if (!cancelled) preloadLiveCache()
+
+      for (const load of SECONDARY_PREFETCH) {
+        if (cancelled) return
+        try {
+          await load()
+        } catch {
+          // 单个页面预取失败不影响启动
+        }
+        if (cancelled) return
+        await wait(50)
+      }
+    }
+
+    void run()
+    return () => {
+      cancelled = true
+      for (const timer of timers) window.clearTimeout(timer)
+      timers.clear()
+    }
   }, [])
 
   // iOS 独立模式冷启动时，WebKit 可能先用偏矮的视口布局、底部露出黑边；
