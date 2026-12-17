@@ -2608,6 +2608,14 @@ a {
   cursor: grab;
 }
 
+.city-map-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  cursor: default;
+}
+
 .city-map-canvas {
   position: relative;
   width: 100%;
