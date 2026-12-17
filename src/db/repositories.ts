@@ -126,21 +126,30 @@ export async function updateShow(id: string, input: ShowPayload, opts: { publish
   })
 }
 
-export async function activeShows(): Promise<Show[]> {
-  const all = await db.shows.toArray()
+export function filterActiveShows(all: Show[]): Show[] {
   return all
     .filter((s) => !s.deletedAt && !s.isDraft)
     .sort((a, b) => (a.date < b.date ? 1 : -1))
 }
 
-export async function draftShows(): Promise<Show[]> {
-  const all = await db.shows.toArray()
+export function filterDraftShows(all: Show[]): Show[] {
   return all.filter((s) => !s.deletedAt && s.isDraft).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
 }
 
-export async function trashedShows(): Promise<Show[]> {
-  const all = await db.shows.toArray()
+export function filterTrashedShows(all: Show[]): Show[] {
   return all.filter((s) => s.deletedAt).sort((a, b) => (a.deletedAt! < b.deletedAt! ? 1 : -1))
+}
+
+export async function activeShows(): Promise<Show[]> {
+  return filterActiveShows(await db.shows.toArray())
+}
+
+export async function draftShows(): Promise<Show[]> {
+  return filterDraftShows(await db.shows.toArray())
+}
+
+export async function trashedShows(): Promise<Show[]> {
+  return filterTrashedShows(await db.shows.toArray())
 }
 
 export async function softDeleteShow(id: string): Promise<void> {
