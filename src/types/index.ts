@@ -20,6 +20,8 @@ export interface ImageAsset {
   contentType: string
   width?: number
   height?: number
+  /** 仅用于界面层缓存 ObjectURL，不写入 IndexedDB */
+  cacheKey?: string
 }
 
 export interface Show {
