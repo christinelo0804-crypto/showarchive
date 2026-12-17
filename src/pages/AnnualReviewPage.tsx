@@ -26,7 +26,7 @@ import { DOT_BASE_SIZE, DOT_TIERS, dotTierOf } from '../components/CityMap'
 import { ImagePreview } from '../components/ImagePreview'
 import { PosterThumb } from '../components/PosterThumb'
 import { MAP_DEFAULT_VIEW, cityMapPoint, matchMapCity } from '../lib/mapGeo'
-import { WORLD_LAND_PATH } from '../lib/worldMapPath'
+import { CITY_MAP_LAND_50M_PATH } from '../lib/cityMapLandPaths'
 import type { Show } from '../types'
 
 // 与统计页深色模式饼图使用同一组琥珀色阶
@@ -649,7 +649,7 @@ export default function AnnualReviewPage() {
               preserveAspectRatio="xMidYMid meet"
               aria-hidden="true"
             >
-              <path className="review-city-map-land" d={WORLD_LAND_PATH} />
+              <path className="review-city-map-land" d={CITY_MAP_LAND_50M_PATH} />
               {mapPoints.map((point) => {
                 const tier = dotTierOf(point.count)
                 const radius = REVIEW_MAP_DOT_BASE_RADIUS * tier.scale
