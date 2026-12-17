@@ -23,7 +23,7 @@ export default defineConfig({
         description: '个人观演记忆档案馆',
         lang: 'zh-CN',
         theme_color: '#141422',
-        background_color: '#141422',
+        background_color: '#170a0c',
         display: 'standalone',
         start_url: '.',
         scope: '.',
