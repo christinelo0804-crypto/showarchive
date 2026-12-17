@@ -1,6 +1,8 @@
-import { Suspense } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Icon } from './ui'
+
+const HomePage = lazy(() => import('../pages/HomePage'))
 
 const tabs = [
   { to: '/', label: '首页', icon: 'home' as const, end: true },
@@ -11,13 +13,30 @@ const tabs = [
 ]
 
 export default function Layout() {
+  const { pathname } = useLocation()
+  const isHome = pathname === '/'
+  const [homeMounted, setHomeMounted] = useState(isHome)
+
+  // 首页首次进入后保持挂载：切回首页时沿用已解码的图片节点，避免整墙海报重新加载闪动。
+  useEffect(() => {
+    if (isHome) setHomeMounted(true)
+  }, [isHome])
+
   return (
     <div className="app-shell">
       <main className="app-main">
-        {/* 页面切换时只在内容区显示加载态，底栏与滚动容器保持挂载，避免整屏闪动 */}
-        <Suspense fallback={<p className="muted">加载中…</p>}>
-          <Outlet />
-        </Suspense>
+        {homeMounted && (
+          <div hidden={!isHome} aria-hidden={!isHome}>
+            <Suspense fallback={<p className="muted">加载中…</p>}>
+              <HomePage />
+            </Suspense>
+          </div>
+        )}
+        {!isHome && (
+          <Suspense fallback={<p className="muted">加载中…</p>}>
+            <Outlet />
+          </Suspense>
+        )}
       </main>
       <nav className="bottom-nav" aria-label="主导航">
         {tabs.map((tab) => (
