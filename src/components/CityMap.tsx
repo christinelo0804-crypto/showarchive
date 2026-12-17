@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { WORLD_LAND_PATH } from '../lib/worldMapPath'
+import { CITY_MAP_LAND_50M_PATH } from '../lib/cityMapLandPaths'
 import {
   MAP_CARD_ASPECT,
   MAP_DEFAULT_VIEW,
   MAP_WORLD_VIEW,
   cityMapPoint,
+  cityMapLandLayer,
   panMapView,
   zoomMapView
 } from '../lib/mapGeo'
@@ -60,12 +61,42 @@ export function CityMap({
   const lastTap = useRef<{ time: number; x: number; y: number } | null>(null)
   const suppressClick = useRef(false)
   const animationRef = useRef<number | null>(null)
+  // 用 state 承接静态底图，避免打包器把同一段大字符串内联到每个三元分支里。
+  const [baseLandPath] = useState(CITY_MAP_LAND_50M_PATH)
+  const [eastAsiaDetailPath, setEastAsiaDetailPath] = useState<string | null>(null)
+  const [europeDetailPath, setEuropeDetailPath] = useState<string | null>(null)
+  const landLayer = cityMapLandLayer(view)
 
   useEffect(() => {
     return () => {
       if (animationRef.current != null) cancelAnimationFrame(animationRef.current)
     }
   }, [])
+
+  // 10m 轮廓只在真正放大到对应区域时加载，避免打开地图就解析数 MB 路径。
+  useEffect(() => {
+    let cancelled = false
+    if (landLayer === 'east-asia' && !eastAsiaDetailPath) {
+      void import('../lib/cityMapLandEastAsiaPath')
+        .then(({ CITY_MAP_LAND_EAST_ASIA_PATH }) => {
+          if (!cancelled) setEastAsiaDetailPath(CITY_MAP_LAND_EAST_ASIA_PATH)
+        })
+        .catch(() => {
+          // 加载失败时继续使用 50m 底图，不阻断地图交互
+        })
+    } else if (landLayer === 'europe' && !europeDetailPath) {
+      void import('../lib/cityMapLandEuropePath')
+        .then(({ CITY_MAP_LAND_EUROPE_PATH }) => {
+          if (!cancelled) setEuropeDetailPath(CITY_MAP_LAND_EUROPE_PATH)
+        })
+        .catch(() => {
+          // 加载失败时继续使用 50m 底图，不阻断地图交互
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [landLayer, eastAsiaDetailPath, europeDetailPath])
 
   function stopAnimation() {
     if (animationRef.current != null) {
@@ -236,6 +267,13 @@ export function CityMap({
     }
   }
 
+  const landPath =
+    landLayer === 'east-asia'
+      ? (eastAsiaDetailPath ?? baseLandPath)
+      : landLayer === 'europe'
+        ? (europeDetailPath ?? baseLandPath)
+        : baseLandPath
+
   return (
     <div
       className="city-map"
@@ -253,7 +291,7 @@ export function CityMap({
           preserveAspectRatio="xMidYMid meet"
           aria-hidden="true"
         >
-          <path className="city-map-land" d={WORLD_LAND_PATH} />
+          <path className="city-map-land" data-layer={landLayer} d={landPath} />
         </svg>
         {points.map(({ city, count }) => {
           const p = cityMapPoint(city)
