@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { softDeleteShow } from '../db/repositories'
 import { Button, PageHeader, SectionTitle, StarRating } from '../components/ui'
@@ -8,6 +7,7 @@ import { ImagePreview } from '../components/ImagePreview'
 import { Lightbox } from '../components/Lightbox'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
+import { useCachedLiveQuery, useCachedShow } from '../lib/liveCache'
 import {
   formatFullDate,
   formatMoney,
@@ -38,12 +38,12 @@ export default function ShowDetailPage() {
     labels: string[]
     index: number
   } | null>(null)
-  const show = useLiveQuery(async () => (id ? await db.shows.get(id) : undefined), [id])
-  const cities = useLiveQuery(() => db.cities.toArray(), [])
-  const venues = useLiveQuery(() => db.venues.toArray(), [])
-  const categories = useLiveQuery(() => db.categories.toArray(), [])
-  const languages = useLiveQuery(() => db.languages.toArray(), [])
-  const channels = useLiveQuery(() => db.ticketChannels.toArray(), [])
+  const show = useCachedShow(id)
+  const cities = useCachedLiveQuery('cities', () => db.cities.toArray())
+  const venues = useCachedLiveQuery('venues', () => db.venues.toArray())
+  const categories = useCachedLiveQuery('categories', () => db.categories.toArray())
+  const languages = useCachedLiveQuery('languages', () => db.languages.toArray())
+  const channels = useCachedLiveQuery('ticket-channels', () => db.ticketChannels.toArray())
 
   useEffect(() => {
     if (!menuOpen) return
@@ -84,7 +84,15 @@ export default function ShowDetailPage() {
     }
   }, [show?.faceValue, show?.paidPrice])
 
-  if (!show) {
+  if (show === undefined) {
+    return (
+      <div className="page page-detail" aria-busy="true">
+        <p className="muted">读取中…</p>
+      </div>
+    )
+  }
+
+  if (show === null) {
     return (
       <div className="page">
         <p className="muted">记录不存在或已删除。</p>
@@ -176,7 +184,12 @@ export default function ShowDetailPage() {
             className="detail-image-btn"
             onClick={() => openLightbox([posterAsset], ['海报'], 0)}
           >
-            <ImagePreview asset={posterAsset} alt={show.title} className="detail-poster-img" />
+            <ImagePreview
+              asset={posterAsset}
+              alt={show.title}
+              className="detail-poster-img"
+              decoding="sync"
+            />
           </button>
         </div>
       )}
