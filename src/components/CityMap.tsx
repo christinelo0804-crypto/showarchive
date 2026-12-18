@@ -38,7 +38,13 @@ export function CityMap({
   const [worldView, setWorldView] = useState(false)
   const canvasRef = useRef<HTMLDivElement | null>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
-  const gesture = useRef<{ view: MapView; distance: number; moved: boolean } | null>(null)
+  const gesture = useRef<{
+    view: MapView
+    distance: number
+    moved: boolean
+    startX: number
+    startY: number
+  } | null>(null)
   const lastTap = useRef<{ time: number; x: number; y: number; pointerType: string } | null>(null)
   const lastPointerType = useRef('mouse')
   const lastWorldToggleAt = useRef(-Infinity)
@@ -194,7 +200,13 @@ export function CityMap({
         return
       }
       lastTap.current = { time: now, x: e.clientX, y: e.clientY, pointerType }
-      gesture.current = { view, distance: 0, moved: false }
+        gesture.current = {
+          view,
+          distance: 0,
+          moved: false,
+          startX: e.clientX,
+          startY: e.clientY
+        }
       return
     }
 
@@ -206,7 +218,9 @@ export function CityMap({
       gesture.current = {
         view: gesture.current?.view ?? view,
         distance: Math.hypot(a.x - b.x, a.y - b.y),
-        moved: false
+        moved: false,
+        startX: (a.x + b.x) / 2,
+        startY: (a.y + b.y) / 2
       }
     }
   }
@@ -219,6 +233,9 @@ export function CityMap({
 
     if (Math.abs(e.clientX - previous.x) > TAP_SLOP || Math.abs(e.clientY - previous.y) > TAP_SLOP) {
       current.moved = true
+    }
+    // 手指轻点允许少量抖动；只有实际移动超过双击容差才清除待匹配状态。
+    if (Math.hypot(e.clientX - current.startX, e.clientY - current.startY) > DOUBLE_TAP_DISTANCE) {
       lastTap.current = null
     }
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -267,7 +284,9 @@ export function CityMap({
     gesture.current = {
       view: gesture.current?.view ?? view,
       distance: Math.hypot(a.x - b.x, a.y - b.y),
-      moved: true
+      moved: true,
+      startX: (a.x + b.x) / 2,
+      startY: (a.y + b.y) / 2
     }
   }
 
@@ -292,6 +311,12 @@ export function CityMap({
       onDoubleClick={(e) => {
         if (lastPointerType.current !== 'mouse') return
         e.preventDefault()
+        lastTap.current = null
+        toggleWorldViewFromDouble()
+      }}
+      onClick={(e) => {
+        // 某些 iOS 版本会为双点额外派发 detail=2 的 click；作为最后兜底。
+        if (lastPointerType.current === 'mouse' || e.detail < 2) return
         lastTap.current = null
         toggleWorldViewFromDouble()
       }}
