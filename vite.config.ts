@@ -79,6 +79,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
+        // iOS 主屏幕启动图由系统在网页启动前读取，不需要进入应用运行时预缓存；
+        // 排除后可显著减少 Service Worker 安装和更新时需要校验的文件数量。
+        globIgnores: ['splash/**'],
         // 相对路径：Workbox 会相对 Service Worker 所在目录解析，子路径/根路径都正确
         navigateFallback: 'index.html'
       },
