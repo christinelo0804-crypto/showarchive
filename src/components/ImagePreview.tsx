@@ -40,8 +40,9 @@ export function ImagePreview({
   // 同步取得 ObjectURL：首帧直接挂载 <img>，不要再等一次 effect + setState。
   // IndexedDB 重读会生成新的 Blob，因此优先用稳定的 asset.cacheKey 复用 URL。
   const url = useMemo(() => {
-    const source = preferThumb ? (asset.thumbnail ?? asset.display) : (asset.display ?? asset.thumbnail)
-    const variant = source === asset.thumbnail ? 'thumb' : 'display'
+    const useThumbnail = preferThumb ? Boolean(asset.thumbnail) : !asset.display
+    const source = useThumbnail ? asset.thumbnail : asset.display
+    const variant = useThumbnail ? 'thumb' : 'display'
     const cacheKey = asset.cacheKey
       ? `${asset.cacheKey}:${variant}:${source?.size ?? 0}`
       : undefined
