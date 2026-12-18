@@ -1,5 +1,4 @@
-import { lazy, useEffect, useLayoutEffect } from 'react'
-import { useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import { ToastProvider } from './components/Toast'
@@ -11,31 +10,43 @@ import { seedIfEmpty } from './db/seed'
 import { applyTheme } from './lib/theme'
 import { recordPathname } from './lib/scrollRestore'
 import { preloadLiveCache, preloadReferenceCache } from './lib/liveCache'
+import { createPreloadedPage } from './lib/preloadedPage'
 
 const routerBasename =
   import.meta.env.BASE_URL === '/' ? '/' : import.meta.env.BASE_URL.replace(/\/+$/, '')
 
-const ShowsPage = lazy(() => import('./pages/ShowsPage'))
-const DraftsPage = lazy(() => import('./pages/DraftsPage'))
-const ShowDetailPage = lazy(() => import('./pages/ShowDetailPage'))
-const EditShowPage = lazy(() => import('./pages/EditShowPage'))
-const NewShowPage = lazy(() => import('./pages/NewShowPage'))
-const StatsPage = lazy(() => import('./pages/StatsPage'))
-const SettingsPage = lazy(() => import('./pages/SettingsPage'))
-const DataManagePage = lazy(() => import('./pages/DataManagePage'))
-const CategoryManagePage = lazy(() => import('./pages/CategoryManagePage'))
-const CityVenueManagePage = lazy(() => import('./pages/CityVenueManagePage'))
-const LanguageManagePage = lazy(() => import('./pages/LanguageManagePage'))
-const TicketChannelManagePage = lazy(() => import('./pages/TicketChannelManagePage'))
-const RecycleBinPage = lazy(() => import('./pages/RecycleBinPage'))
-const AnnualReviewPage = lazy(() => import('./pages/AnnualReviewPage'))
+const ShowsPage = createPreloadedPage(() => import('./pages/ShowsPage'))
+const DraftsPage = createPreloadedPage(() => import('./pages/DraftsPage'))
+const ShowDetailPage = createPreloadedPage(() => import('./pages/ShowDetailPage'))
+const EditShowPage = createPreloadedPage(() => import('./pages/EditShowPage'))
+const NewShowPage = createPreloadedPage(() => import('./pages/NewShowPage'))
+const StatsPage = createPreloadedPage(() => import('./pages/StatsPage'))
+const SettingsPage = createPreloadedPage(() => import('./pages/SettingsPage'))
+const DataManagePage = createPreloadedPage(() => import('./pages/DataManagePage'))
+const CategoryManagePage = createPreloadedPage(() => import('./pages/CategoryManagePage'))
+const CityVenueManagePage = createPreloadedPage(() => import('./pages/CityVenueManagePage'))
+const LanguageManagePage = createPreloadedPage(() => import('./pages/LanguageManagePage'))
+const TicketChannelManagePage = createPreloadedPage(() => import('./pages/TicketChannelManagePage'))
+const RecycleBinPage = createPreloadedPage(() => import('./pages/RecycleBinPage'))
+const AnnualReviewPage = createPreloadedPage(() => import('./pages/AnnualReviewPage'))
 
-// 底部导航会直接用到的页面最先预取；先处理两个较重页面，再处理其余页面。
-const PRIMARY_PREFETCH: Array<() => Promise<unknown>> = [
-  () => import('./pages/ShowsPage'),
-  () => import('./pages/StatsPage'),
-  () => import('./pages/NewShowPage'),
-  () => import('./pages/SettingsPage')
+// 底部导航页面优先，其余页面在幕布关闭期间依次完成解析；
+// 全部准备好后幕布才打开，因此后续导航不需要 Suspense 或加载占位。
+const PAGE_PRELOAD_ORDER = [
+  ShowsPage,
+  StatsPage,
+  NewShowPage,
+  SettingsPage,
+  ShowDetailPage,
+  EditShowPage,
+  AnnualReviewPage,
+  DraftsPage,
+  DataManagePage,
+  CategoryManagePage,
+  CityVenueManagePage,
+  LanguageManagePage,
+  TicketChannelManagePage,
+  RecycleBinPage
 ]
 
 /** 路由切换时回到页面顶部，避免从设置页中部进入管理页仍停留在原滚动位置。 */
@@ -60,68 +71,77 @@ function RouteTracker() {
 
 export default function App() {
   const [splashDone, setSplashDone] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    // 等默认数据补齐后，在启动页期间预取分类、城市、场馆等轻量表；
-    // 详情页首帧即可显示完整名称。
-    void seedIfEmpty().then(() => {
-      if (!cancelled) preloadReferenceCache()
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const [seedReady, setSeedReady] = useState(false)
+  const [dataReady, setDataReady] = useState(false)
+  const [pagesReady, setPagesReady] = useState(false)
+  const [homeReady, setHomeReady] = useState(false)
+  const handleHomeReady = useCallback(() => setHomeReady(true), [])
+  const handleSplashDone = useCallback(() => setSplashDone(true), [])
 
   useEffect(() => {
     const stored = localStorage.getItem('showarchive-theme')
     applyTheme(stored === 'light' ? 'light' : 'dark')
   }, [])
 
-  // 启动页期间按优先级逐个预取：先保证底部导航首次切换不等待，
-  // 每次解析后主动让出主线程，避免同时解析多个大包造成卡顿。
+  // 先补齐默认数据，再让首页和各页面订阅共享缓存；
+  // 在数据全部产出前，启动幕布保持关闭。
   useEffect(() => {
     let cancelled = false
-    const timers = new Set<number>()
-    const wait = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const timer = window.setTimeout(() => {
-          timers.delete(timer)
-          resolve()
-        }, ms)
-        timers.add(timer)
-      })
-
     const run = async () => {
-      // useEffect 已在首屏提交后执行；立即开始并让出事件循环，尽快完成底部导航页面预取。
-      await wait(0)
-      for (const load of PRIMARY_PREFETCH) {
-        if (cancelled) return
-        try {
-          await load()
-        } catch {
-          // 单个页面预取失败不影响启动
-        }
-        if (cancelled) return
-        await wait(40)
+      try {
+        await seedIfEmpty()
+      } catch {
+        // 即使默认数据补齐失败也继续启动，避免幕布永久停留
       }
+      if (cancelled) return
+      setSeedReady(true)
 
-      if (!cancelled) preloadLiveCache()
+      try {
+        await Promise.all([preloadReferenceCache(), preloadLiveCache()])
+      } catch {
+        // 单次预取失败不影响后续正常读取
+      }
+      if (!cancelled) setDataReady(true)
     }
-
     void run()
     return () => {
       cancelled = true
-      for (const timer of timers) window.clearTimeout(timer)
-      timers.clear()
+    }
+  }, [])
+
+  // 启动幕布关闭期间逐个加载所有路由模块，并主动让出事件循环；
+  // 完成后所有页面组件都可同步渲染，不再出现“加载中”或空白页面。
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+      for (const page of PAGE_PRELOAD_ORDER) {
+        if (cancelled) return
+        try {
+          await page.preload()
+        } catch {
+          // 极少数离线异常下仍允许继续，避免启动被单个页面卡死
+        }
+        if (cancelled) return
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+      }
+      if (!cancelled) setPagesReady(true)
+    }
+    void run()
+    return () => {
+      cancelled = true
     }
   }, [])
 
   // iOS 独立模式冷启动时，WebKit 可能先用偏矮的视口布局、底部露出黑边；
   // 趁启动页幕布仍盖着屏幕时，对全高外壳做 display 翻转 + 同步重排，
-  // 强制 WebKit 重算视口到真实全屏（社区验证过的修法，启动页不透明，翻转不可见）。
+  // 强制 WebKit 重算视口到真实全屏（启动页不透明，翻转不可见）。
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia('(display-mode: standalone)').matches) {
+    if (
+      !seedReady ||
+      typeof window === 'undefined' ||
+      !window.matchMedia('(display-mode: standalone)').matches
+    ) {
       return
     }
     const heal = () => {
@@ -138,40 +158,44 @@ export default function App() {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
     }
-  }, [])
+  }, [seedReady])
+
+  const appReady = seedReady && dataReady && pagesReady && homeReady
 
   return (
     <>
-      {!splashDone && <Splash onDone={() => setSplashDone(true)} />}
-    <BrowserRouter basename={routerBasename}>
-      <RouteTracker />
-      <ScrollToTop />
-        {/* 启动页结束后检查是否有需要提醒的演出（每天首次冷启动弹一次） */}
-        {splashDone && <ReminderGate />}
-        {splashDone && <AnnualReviewReminder />}
-        <ToastProvider>
-          <DefaultCategoryMigrationGate />
-          <Routes>
-            <Route element={<Layout />}>
-              <Route index element={<></>} />
-              <Route path="shows" element={<ShowsPage />} />
-              <Route path="drafts" element={<DraftsPage />} />
-              <Route path="shows/:id" element={<ShowDetailPage />} />
-              <Route path="shows/:id/edit" element={<EditShowPage />} />
-              <Route path="new" element={<NewShowPage />} />
-              <Route path="stats" element={<StatsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
-              <Route path="settings/data" element={<DataManagePage />} />
-              <Route path="settings/categories" element={<CategoryManagePage />} />
-              <Route path="settings/cities-venues" element={<CityVenueManagePage />} />
-              <Route path="settings/languages" element={<LanguageManagePage />} />
-              <Route path="settings/channels" element={<TicketChannelManagePage />} />
-              <Route path="settings/recycle-bin" element={<RecycleBinPage />} />
-              <Route path="review/:year" element={<AnnualReviewPage />} />
-            </Route>
-          </Routes>
-        </ToastProvider>
-      </BrowserRouter>
+      {!splashDone && <Splash onDone={handleSplashDone} ready={appReady} />}
+      {seedReady && (
+        <BrowserRouter basename={routerBasename}>
+          <RouteTracker />
+          <ScrollToTop />
+          {/* 启动页结束后检查是否有需要提醒的演出（每天首次冷启动弹一次） */}
+          {splashDone && <ReminderGate />}
+          {splashDone && <AnnualReviewReminder />}
+          <ToastProvider>
+            <DefaultCategoryMigrationGate />
+            <Routes>
+              <Route element={<Layout onHomeReady={handleHomeReady} />}>
+                <Route index element={<></>} />
+                <Route path="shows" element={<ShowsPage.Route />} />
+                <Route path="drafts" element={<DraftsPage.Route />} />
+                <Route path="shows/:id" element={<ShowDetailPage.Route />} />
+                <Route path="shows/:id/edit" element={<EditShowPage.Route />} />
+                <Route path="new" element={<NewShowPage.Route />} />
+                <Route path="stats" element={<StatsPage.Route />} />
+                <Route path="settings" element={<SettingsPage.Route />} />
+                <Route path="settings/data" element={<DataManagePage.Route />} />
+                <Route path="settings/categories" element={<CategoryManagePage.Route />} />
+                <Route path="settings/cities-venues" element={<CityVenueManagePage.Route />} />
+                <Route path="settings/languages" element={<LanguageManagePage.Route />} />
+                <Route path="settings/channels" element={<TicketChannelManagePage.Route />} />
+                <Route path="settings/recycle-bin" element={<RecycleBinPage.Route />} />
+                <Route path="review/:year" element={<AnnualReviewPage.Route />} />
+              </Route>
+            </Routes>
+          </ToastProvider>
+        </BrowserRouter>
+      )}
     </>
   )
 }
