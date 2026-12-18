@@ -1,11 +1,11 @@
 import { liveQuery } from 'dexie'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useReducer, useRef } from 'react'
 import { db } from '../db/db'
 import {
   filterActiveShows,
   filterDraftShows,
-  filterTrashedShows
+  filterTrashedShows,
+  getDataOverview
 } from '../db/repositories'
 import type { Show } from '../types'
 
@@ -16,12 +16,20 @@ const cache = new Map<string, unknown>()
 const showById = new Map<string, Show>()
 const subscribers = new Map<string, Set<() => void>>()
 const activeSubscriptions = new Set<string>()
+const resolvedKeys = new Set<string>()
+const keyWaiters = new Map<string, Array<() => void>>()
 
 let showSubscriptionStarted = false
 let categorySubscriptionStarted = false
+let showCacheReady = false
+
+function notifyKey(key: string): void {
+  for (const notify of subscribers.get(key) ?? []) notify()
+}
 
 function rememberShows(value: unknown): void {
   if (!Array.isArray(value)) return
+  const present = new Set<string>()
   for (const item of value) {
     if (
       item &&
@@ -30,19 +38,44 @@ function rememberShows(value: unknown): void {
       typeof (item as { date?: unknown }).date === 'string'
     ) {
       const show = item as Show
+      present.add(show.id)
       showById.set(show.id, show)
+      notifyKey(`show:${show.id}`)
     }
   }
+  for (const id of [...showById.keys()]) {
+    if (!present.has(id)) {
+      showById.delete(id)
+      notifyKey(`show:${id}`)
+    }
+  }
+  showCacheReady = true
 }
 
 function setCached(key: string, value: unknown): void {
   cache.set(key, value)
-  if (key.startsWith('shows:')) rememberShows(value)
-  for (const notify of subscribers.get(key) ?? []) notify()
+  resolvedKeys.add(key)
+  if (key === 'shows:all') rememberShows(value)
+  notifyKey(key)
+  const waiters = keyWaiters.get(key)
+  if (waiters) {
+    keyWaiters.delete(key)
+    for (const resolve of waiters) resolve()
+  }
+}
+
+function waitForKey(key: string): Promise<void> {
+  if (resolvedKeys.has(key)) return Promise.resolve()
+  return new Promise((resolve) => {
+    const waiters = keyWaiters.get(key) ?? []
+    waiters.push(resolve)
+    keyWaiters.set(key, waiters)
+  })
 }
 
 export function rememberShow(show: Show): void {
   showById.set(show.id, show)
+  notifyKey(`show:${show.id}`)
 }
 
 /**
@@ -134,30 +167,51 @@ export function useCachedLiveQuery<T>(key: string, querier: () => Promise<T>): T
  * undefined = 尚未读取；null = 记录确实不存在。
  */
 export function useCachedShow(id?: string): Show | null | undefined {
-  const result = useLiveQuery(async () => {
-    if (!id) return { id: null, show: null as Show | null }
-    const show = await db.shows.get(id)
-    return { id, show: show ?? null }
+  const [, forceRender] = useReducer((count: number) => count + 1, 0)
+
+  useEffect(() => {
+    if (!id) return
+    const key = `show:${id}`
+    let listeners = subscribers.get(key)
+    if (!listeners) {
+      listeners = new Set()
+      subscribers.set(key, listeners)
+    }
+    listeners.add(forceRender)
+    ensureShowSubscription()
+    return () => {
+      listeners?.delete(forceRender)
+      if (listeners && listeners.size === 0) subscribers.delete(key)
+    }
   }, [id])
 
-  if (result && result.id === id) {
-    if (result.show) rememberShow(result.show)
-    return result.show
-  }
   if (!id) return null
-  return showById.get(id)
+  const cached = showById.get(id)
+  if (cached) return cached
+  return showCacheReady ? null : undefined
 }
 
 /** 轻量关联表在启动页期间建立共享订阅，后续页面直接复用。 */
-export function preloadReferenceCache(): void {
+export function preloadReferenceCache(): Promise<void> {
   ensureCategorySubscription()
   ensureLiveSubscription('cities', () => db.cities.toArray())
   ensureLiveSubscription('venues', () => db.venues.toArray())
   ensureLiveSubscription('languages', () => db.languages.toArray())
   ensureLiveSubscription('ticket-channels', () => db.ticketChannels.toArray())
+  return Promise.all(
+    ['categories', 'categories:list', 'cities', 'venues', 'languages', 'ticket-channels'].map(
+      waitForKey
+    )
+  ).then(() => undefined)
 }
 
-/** 启动后只建立一个演出表实时订阅，避免每个页面挂载时重复扫描。 */
-export function preloadLiveCache(): void {
+/** 启动后只建立一个演出表实时订阅，并预取数据管理页的概览。 */
+export function preloadLiveCache(): Promise<void> {
   ensureShowSubscription()
+  ensureLiveSubscription('data:overview', () => getDataOverview())
+  return Promise.all(
+    ['shows:all', 'shows:active', 'shows:drafts', 'shows:trashed', 'data:overview'].map(
+      waitForKey
+    )
+  ).then(() => undefined)
 }
