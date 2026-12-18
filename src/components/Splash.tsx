@@ -29,7 +29,7 @@ function quoteFont(lang: string): { className: string; lang: string } {
   return QUOTE_FONTS[lang] ?? { className: 'lang-latin', lang: '' }
 }
 
-export function Splash({ onDone }: { onDone: () => void }) {
+export function Splash({ onDone, ready }: { onDone: () => void; ready: boolean }) {
   const quote = useMemo<Quote>(
     () => QUOTES[Math.floor(Math.random() * QUOTES.length)],
     []
@@ -38,7 +38,9 @@ export function Splash({ onDone }: { onDone: () => void }) {
   const size = sizeClass(quote.original.length)
   const font = quoteFont(quote.lang)
   const [phase, setPhase] = useState<'closed' | 'opening' | 'leaving'>('closed')
+  const [minimumElapsed, setMinimumElapsed] = useState(false)
   const doneRef = useRef(false)
+  const skipRequestedRef = useRef(false)
   const reduced = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     []
@@ -55,9 +57,16 @@ export function Splash({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     const delay = reduced ? 2400 : 3000
-    const timer = window.setTimeout(() => setPhase(reduced ? 'leaving' : 'opening'), delay)
+    const timer = window.setTimeout(() => setMinimumElapsed(true), delay)
     return () => window.clearTimeout(timer)
   }, [reduced])
+
+  // 最短展示时间已到且首页、全部路由页和数据都准备好后才拉开幕布，
+  // 避免幕布后露出未完成的页面或图片。
+  useEffect(() => {
+    if (!minimumElapsed || !ready || phase !== 'closed') return
+    setPhase(reduced ? 'leaving' : 'opening')
+  }, [minimumElapsed, ready, phase, reduced])
 
   useEffect(() => {
     if (phase !== 'opening' && phase !== 'leaving') return
@@ -72,11 +81,22 @@ export function Splash({ onDone }: { onDone: () => void }) {
   }, [phase, reduced, onDone])
 
   function finish() {
+    if (!ready) {
+      skipRequestedRef.current = true
+      return
+    }
     if (!doneRef.current) {
       doneRef.current = true
       onDone()
     }
   }
+
+  useEffect(() => {
+    if (ready && skipRequestedRef.current) {
+      skipRequestedRef.current = false
+      finish()
+    }
+  }, [ready])
 
   return (
     <div className={`splash ${phase} ${reduced ? 'splash-reduced' : ''}`}>

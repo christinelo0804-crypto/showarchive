@@ -1,8 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import HomePage from '../pages/HomePage'
 import { Icon } from './ui'
-
-const HomePage = lazy(() => import('../pages/HomePage'))
 
 const tabs = [
   { to: '/', label: '首页', icon: 'home' as const, end: true },
@@ -12,31 +10,18 @@ const tabs = [
   { to: '/settings', label: '设置', icon: 'settings' as const, end: false }
 ]
 
-export default function Layout() {
+export default function Layout({ onHomeReady }: { onHomeReady?: () => void }) {
   const { pathname } = useLocation()
   const isHome = pathname === '/'
-  const [homeMounted, setHomeMounted] = useState(isHome)
-
-  // 首页首次进入后保持挂载：切回首页时沿用已解码的图片节点，避免整墙海报重新加载闪动。
-  useEffect(() => {
-    if (isHome) setHomeMounted(true)
-  }, [isHome])
 
   return (
     <div className="app-shell">
       <main className="app-main">
-        {homeMounted && (
-          <div hidden={!isHome} aria-hidden={!isHome}>
-            <Suspense fallback={<p className="muted">加载中…</p>}>
-              <HomePage />
-            </Suspense>
-          </div>
-        )}
-        {!isHome && (
-          <Suspense fallback={<p className="muted">加载中…</p>}>
-            <Outlet />
-          </Suspense>
-        )}
+        {/* 首页从冷启动开始就保持挂载；切回首页时不会重新创建或解码海报。 */}
+        <div hidden={!isHome} aria-hidden={!isHome}>
+          <HomePage onReady={onHomeReady} />
+        </div>
+        {!isHome && <Outlet />}
       </main>
       <nav className="bottom-nav" aria-label="主导航">
         {tabs.map((tab) => (

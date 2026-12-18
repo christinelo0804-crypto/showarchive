@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -22,7 +22,8 @@ export function Chart({
   const onWidthRef = useRef(onWidth)
   onWidthRef.current = onWidth
 
-  useEffect(() => {
+  // 首次绘制前创建并写入图表，避免切到统计页时先出现一帧空白画布。
+  useLayoutEffect(() => {
     const el = containerRef.current
     if (!el) return
     const chart = echarts.init(el)
@@ -40,7 +41,7 @@ export function Chart({
     }
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     chartRef.current?.setOption(option, true)
   }, [option])
 

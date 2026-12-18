@@ -19,9 +19,11 @@ export interface CityMapPoint {
 }
 
 /** 拖动超过这个像素数就算「拖动」而不是「点击」 */
-const TAP_SLOP = 6
+const TAP_SLOP = 10
 /** 双击间隔 */
-const DOUBLE_TAP_MS = 320
+const DOUBLE_TAP_MS = 500
+/** 两次点击允许的最大位移（兼顾手指轻微抖动） */
+const DOUBLE_TAP_DISTANCE = 44
 /** 双击切换视图的补间时长（偏长，让后半段的「慢」看得见；曲线不变时加长＝慢段变长） */
 const ZOOM_ANIMATION_MS = 640
 
@@ -37,7 +39,9 @@ export function CityMap({
   const canvasRef = useRef<HTMLDivElement | null>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ view: MapView; distance: number; moved: boolean } | null>(null)
-  const lastTap = useRef<{ time: number; x: number; y: number } | null>(null)
+  const lastTap = useRef<{ time: number; x: number; y: number; pointerType: string } | null>(null)
+  const lastPointerType = useRef('mouse')
+  const lastWorldToggleAt = useRef(-Infinity)
   const suppressClick = useRef(false)
   const animationRef = useRef<number | null>(null)
   // 用 state 承接静态底图，避免打包器把同一段大字符串内联到每个三元分支里。
@@ -157,29 +161,46 @@ export function CityMap({
     animateViewTo(next ? MAP_WORLD_VIEW : MAP_DEFAULT_VIEW)
   }
 
+  /** pointerdown 与浏览器原生 dblclick 可能先后各触发一次，这里保证一次双击只切换一次。 */
+  function toggleWorldViewFromDouble() {
+    const now = performance.now()
+    if (now - lastWorldToggleAt.current < 300) return
+    lastWorldToggleAt.current = now
+    toggleWorldView()
+  }
+
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     // 手势优先：一旦按下就停掉正在播的补间
     stopAnimation()
     e.currentTarget.setPointerCapture(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     suppressClick.current = false
+    const pointerType = e.pointerType || 'mouse'
+    lastPointerType.current = pointerType
 
     if (pointers.current.size === 1) {
       const tap = lastTap.current
-      const now = Date.now()
-      if (tap && now - tap.time < DOUBLE_TAP_MS && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) {
+      const now = performance.now()
+      if (
+        tap &&
+        tap.pointerType === pointerType &&
+        now - tap.time <= DOUBLE_TAP_MS &&
+        Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= DOUBLE_TAP_DISTANCE
+      ) {
         lastTap.current = null
         suppressClick.current = true
         gesture.current = null
-        toggleWorldView()
+        toggleWorldViewFromDouble()
         return
       }
-      lastTap.current = { time: now, x: e.clientX, y: e.clientY }
+      lastTap.current = { time: now, x: e.clientX, y: e.clientY, pointerType }
       gesture.current = { view, distance: 0, moved: false }
       return
     }
 
     if (pointers.current.size === 2) {
+      // 双指操作开始后，不再把之前的一次轻点拼成双击。
+      lastTap.current = null
       const [a, b] = [...pointers.current.values()]
       // 以「当前手势已经累计到的视图」为新起点：第一根手指可能已经拖动过
       gesture.current = {
@@ -198,6 +219,7 @@ export function CityMap({
 
     if (Math.abs(e.clientX - previous.x) > TAP_SLOP || Math.abs(e.clientY - previous.y) > TAP_SLOP) {
       current.moved = true
+      lastTap.current = null
     }
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
 
@@ -233,8 +255,11 @@ export function CityMap({
   function handlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
     pointers.current.delete(e.pointerId)
     if (pointers.current.size === 0) {
-      suppressClick.current = gesture.current?.moved ?? false
-      gesture.current = null
+      // 双击已在 pointerdown 中触发时 gesture 为 null，保留 suppressClick，避免误开城市抽屉。
+      if (gesture.current) {
+        suppressClick.current = gesture.current.moved
+        gesture.current = null
+      }
       return
     }
     const [a, b] = [...pointers.current.values()]
@@ -260,7 +285,16 @@ export function CityMap({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      onPointerCancel={(e) => {
+        lastTap.current = null
+        handlePointerUp(e)
+      }}
+      onDoubleClick={(e) => {
+        if (lastPointerType.current !== 'mouse') return
+        e.preventDefault()
+        lastTap.current = null
+        toggleWorldViewFromDouble()
+      }}
       aria-label="城市地图：双指缩放、拖动平移、双击在中国内地与世界之间切换"
     >
       {/* 卡片长宽比固定，不随聚焦范围变化 */}
