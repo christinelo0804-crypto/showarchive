@@ -30,24 +30,12 @@ const TicketChannelManagePage = lazy(() => import('./pages/TicketChannelManagePa
 const RecycleBinPage = lazy(() => import('./pages/RecycleBinPage'))
 const AnnualReviewPage = lazy(() => import('./pages/AnnualReviewPage'))
 
-// 底部导航会直接用到的页面最先预取；其余页面和重型地图随后依次加载。
+// 底部导航会直接用到的页面最先预取；先处理两个较重页面，再处理其余页面。
 const PRIMARY_PREFETCH: Array<() => Promise<unknown>> = [
   () => import('./pages/ShowsPage'),
-  () => import('./pages/NewShowPage'),
   () => import('./pages/StatsPage'),
+  () => import('./pages/NewShowPage'),
   () => import('./pages/SettingsPage')
-]
-
-const SECONDARY_PREFETCH: Array<() => Promise<unknown>> = [
-  () => import('./pages/ShowDetailPage'),
-  () => import('./pages/EditShowPage'),
-  () => import('./pages/DraftsPage'),
-  () => import('./pages/RecycleBinPage'),
-  () => import('./pages/DataManagePage'),
-  () => import('./pages/CategoryManagePage'),
-  () => import('./pages/CityVenueManagePage'),
-  () => import('./pages/LanguageManagePage'),
-  () => import('./pages/TicketChannelManagePage')
 ]
 
 /** 路由切换时回到页面顶部，避免从设置页中部进入管理页仍停留在原滚动位置。 */
@@ -105,7 +93,8 @@ export default function App() {
       })
 
     const run = async () => {
-      await wait(250)
+      // useEffect 已在首屏提交后执行；立即开始并让出事件循环，尽快完成底部导航页面预取。
+      await wait(0)
       for (const load of PRIMARY_PREFETCH) {
         if (cancelled) return
         try {
@@ -118,17 +107,6 @@ export default function App() {
       }
 
       if (!cancelled) preloadLiveCache()
-
-      for (const load of SECONDARY_PREFETCH) {
-        if (cancelled) return
-        try {
-          await load()
-        } catch {
-          // 单个页面预取失败不影响启动
-        }
-        if (cancelled) return
-        await wait(50)
-      }
     }
 
     void run()
