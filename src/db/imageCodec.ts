@@ -27,26 +27,46 @@ function decodeImage(
 ): ImageAsset | undefined {
   if (!stored) return undefined
   const contentType = stored.contentType
-  const thumbnail =
-    stored.thumbnail instanceof Blob
-      ? stored.thumbnail
-      : stored.thumbnail
-        ? new Blob([stored.thumbnail], { type: contentType })
-        : undefined
-  const display =
-    stored.display instanceof Blob
-      ? stored.display
-      : stored.display
-        ? new Blob([stored.display], { type: contentType })
-        : undefined
-  return {
-    thumbnail,
-    display,
+  let thumbnail: Blob | undefined
+  let display: Blob | undefined
+
+  const image: ImageAsset = {
     contentType,
     width: stored.width,
     height: stored.height,
     cacheKey
   }
+
+  // 按需把 ArrayBuffer 转成 Blob：首页和列表页只使用海报，
+  // 不应在启动时把所有备注图片、票根和座位图都复制成 Blob。
+  const toBlob = (value: ArrayBuffer | Blob): Blob =>
+    value instanceof Blob ? value : new Blob([value], { type: contentType })
+
+  Object.defineProperties(image, {
+    thumbnail: {
+      // 非枚举：避免 Dexie 的结构比较或展开操作提前触发 Blob 构造。
+      enumerable: false,
+      configurable: true,
+      get() {
+        if (thumbnail === undefined && stored.thumbnail) {
+          thumbnail = toBlob(stored.thumbnail)
+        }
+        return thumbnail
+      }
+    },
+    display: {
+      enumerable: false,
+      configurable: true,
+      get() {
+        if (display === undefined && stored.display) {
+          display = toBlob(stored.display)
+        }
+        return display
+      }
+    }
+  })
+
+  return image
 }
 
 /** 读取数据库后调用（同步）：ArrayBuffer → Blob，兼容旧版直接存 Blob 的数据。 */
