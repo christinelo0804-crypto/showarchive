@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -118,7 +118,8 @@ function ReviewLanguageWall({ languages }: { languages: ReviewLanguageStat[] }) 
   const wallRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(LANGUAGE_MOSAIC_BASE_WIDTH)
 
-  useEffect(() => {
+  // 在首次绘制前量取真实宽度，避免语言屏先按桌面基准排版再跳变。
+  useLayoutEffect(() => {
     const wall = wallRef.current
     if (!wall) return
 

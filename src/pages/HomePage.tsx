@@ -20,9 +20,11 @@ function compareByShowTimeDesc(a: Show, b: Show): number {
   return a.id < b.id ? 1 : -1
 }
 
-export default function HomePage() {
+export default function HomePage({ onReady }: { onReady?: () => void }) {
   const shows = useCachedLiveQuery('shows:active', () => activeShows())
   const categories = useCachedLiveQuery('categories', () => db.categories.toArray())
+  const onReadyRef = useRef(onReady)
+  onReadyRef.current = onReady
   const [wallStyle, setWallStyle] = useState<'grid' | 'masonry'>(() => {
     try {
       return localStorage.getItem('showarchive-wall') === 'masonry' ? 'masonry' : 'grid'
@@ -33,6 +35,50 @@ export default function HomePage() {
   const [yearFilter, setYearFilter] = useState<string>('all')
   const [yearMenuOpen, setYearMenuOpen] = useState(false)
   const yearMenuRef = useRef<HTMLSpanElement | null>(null)
+
+  // 启动幕布等待首页数据与首屏海报全部解码后再打开，保证第一眼就是完整页面。
+  useEffect(() => {
+    if (shows === undefined || categories === undefined) return
+    let cancelled = false
+    const finish = async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      try {
+        await document.fonts?.ready
+      } catch {
+        // 字体 API 不可用时不影响首页显示
+      }
+      const images = [
+        ...document.querySelectorAll<HTMLImageElement>(
+          '.poster-wall img, .poster-wall-masonry img'
+        )
+      ]
+        .filter((image) => image.loading !== 'lazy')
+        .slice(0, 12)
+      await Promise.all(
+        images.map(async (image) => {
+          if (!image.complete) {
+            await new Promise<void>((resolve) => {
+              const done = () => resolve()
+              image.addEventListener('load', done, { once: true })
+              image.addEventListener('error', done, { once: true })
+              window.setTimeout(done, 1200)
+            })
+          }
+          try {
+            await image.decode?.()
+          } catch {
+            // 单张图片损坏时仍允许首页继续显示
+          }
+        })
+      )
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      if (!cancelled) onReadyRef.current?.()
+    }
+    void finish()
+    return () => {
+      cancelled = true
+    }
+  }, [shows, categories])
 
   /** 年份候选：只列有演出的年份，从新到旧 */
   const yearOptions = useMemo(
