@@ -3357,9 +3357,10 @@ td.pivot-lv {
   }
 }
 
-/* 表单页：底部内边距让最后内容能滚到固定按钮上方，不被按钮遮住 */
-.app-main:has(.form-page) {
-  padding-bottom: calc(var(--nav-capsule) + var(--nav-gap) + 24px + 76px);
+/* 表单页：在页面内部增加底部留白，让最后内容能滚到固定按钮上方。
+   不用 :has()，避免 iOS 在每次切换页面时重算整棵子树样式。 */
+.form-page {
+  padding-bottom: 84px;
 }
 
 .category-chip {
